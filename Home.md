@@ -1,9 +1,9 @@
-# dvkit Wiki
+# Docker Panel Wiki
 
-**dvkit** 是一个极简的 Docker 桌面管理工具，用 Rust + egui 写成。
+**Docker Panel** 是一个极简的 Docker 桌面管理工具，用 Rust + egui 写成。
 单二进制、无 Electron、无运行时依赖，双击启动，开箱即用。
 
-- 仓库地址：<https://github.com/pengtang1024/dvkit>
+- 仓库地址：<https://github.com/pengtang1024/docker-panel>
 - 许可证：MIT
 
 ## 它能做什么
@@ -32,7 +32,7 @@
 
 ## 快速开始
 
-1. 按 [[Install|安装与构建]] 准备好 Docker 权限并装好 dvkit；
+1. 按 [[Install|安装与构建]] 准备好 Docker 权限并装好 Docker Panel；
 2. 启动后默认就是容器页，所有容器操作都在一屏内完成；
 3. 不熟悉交互的话，看一眼 [[Usage|使用指南]] 的速查表。
 

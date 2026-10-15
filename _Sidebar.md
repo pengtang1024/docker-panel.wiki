@@ -1,4 +1,4 @@
-## dvkit
+## Docker Panel
 
 - [[Home|首页]]
 - [[Install|安装与构建]]
@@ -8,5 +8,5 @@
 
 ----
 
-[GitHub 仓库](https://github.com/pengtang1024/dvkit) ·
-[问题反馈](https://github.com/pengtang1024/dvkit/issues)
+[GitHub 仓库](https://github.com/pengtang1024/docker-panel) ·
+[问题反馈](https://github.com/pengtang1024/docker-panel/issues)

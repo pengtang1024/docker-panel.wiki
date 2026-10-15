@@ -1,6 +1,6 @@
 # 使用指南
 
-dvkit 的界面分三块：**顶部品牌头**（Tab + Docker 连接状态）、
+Docker Panel 的界面分三块：**顶部品牌头**（Tab + Docker 连接状态）、
 **主表格区**（容器 / 镜像两个 Tab）、**弹窗**。
 所有破坏性操作（删除、清理）都会二次确认。
 
@@ -115,7 +115,7 @@ registry.example.com:5000/myapp:v1.2
 
 ## 3. 顶部状态
 
-- 左侧：dvkit 标识与「容器 / 镜像」Tab；
+- 左侧：Docker Panel 标识与「容器 / 镜像」Tab；
 - 右侧状态点：
   - 🟡 黄色闪烁：正在连接 Docker（启动瞬间）；
   - 🟢 绿色：Docker 连接正常；
