@@ -3,17 +3,43 @@
 本文介绍 Docker Panel v0.2.0 的 Slint 三线程架构、模块分层、消息流与
 关键设计决策。仓库中的同名文档位于 `docs/architecture.md`，内容保持同步。
 
-## 1. 技术栈
+## 1. 技术栈（精确版本）
 
-| 组件 | 选型 | 用途 |
-|------|------|------|
-| GUI | Slint 1.14 | `backend-winit` + `renderer-software` + `software-renderer-systemfonts`，纯软件渲染 |
-| Docker 客户端 | bollard 0.21 | Docker Engine API（纯 async） |
-| 异步运行时 | tokio（多线程）+ futures 0.3 | 后台 Docker 调用、Stream 处理 |
+| 组件 | 精确版本 | Feature / 备注 |
+|------|----------|----------------|
+| Rust | stable | edition 2021 |
+| Slint | **1.14** | `backend-winit` + `renderer-software` + `software-renderer-systemfonts` + `compat-1-2` + `std` |
+| slint-build | **1.14** | build-dependency |
+| bollard | **0.21** | Docker Engine API 纯 async 客户端 |
+| tokio | **1.x** | `rt-multi-thread` + `macros` + `time` + `sync` + `rt`（default-features=false） |
+| futures | **0.3** | — |
+| futures-util | **0.3** | 提供 `StreamExt`（`.next().await`） |
+| 渲染 | — | 纯软件渲染器，**无 Vulkan/GL/WGPU 依赖**，deb 包不依赖 libgl1 |
+| 构建优化 | — | `opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip（发布 profile） |
 
-**零 GPU 依赖**：不需要 Vulkan / OpenGL / WGPU，Intel / AMD / NVIDIA 都能跑。
+### 版本关键 API 限制
 
-**发布 profile 体积最小化**：`opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip。
+写代码时必须按下方版本的 API 行为写，禁止假设新版有的功能：
+
+**Slint 1.14 特有限制**（已按这个版本设计 UI，升级后需重新核对）：
+
+| 限制 | 实际行为 | 绕过方式 |
+|------|----------|----------|
+| TabWidget 没有 `current-tab` property | 无法编程式切 Tab | 改成条件渲染 `if root.show_logs { LogPanel { ... } }` |
+| ListView delegate 没有内置 MouseArea | 点 delegate 空白区不触发点击 | delegate 声明 `callback xxx(string);` + app.slint 注入实现 |
+| TabWidget 子组件不继承 parent 尺寸 | Tab 容器不传 width/height | 实例化处**硬设** `width: 320px; height: 600px;` |
+| `software-renderer-systemfonts` 不打包字体 | 只从系统读字形 | 依赖系统装了 Noto CJK / 文泉驿 等 |
+| `invoke_from_event_loop` 主线程安全 | 闭包里**绝不**碰 `Mutex<AppState>` | 只读闭包外 clone 的参数 |
+
+**tokio 1.x 版本关键规则**：
+
+| 规则 | 原因 |
+|------|------|
+| Runtime 必须是 `rt-multi-thread` | `current_thread` 单线程下后台 Docker 任务可能无法调度 |
+| spawn 前必须 clone handle：`let h = rt.handle().clone(); h.spawn(...)` | 闭包里不能持有 `&Runtime` 引用 |
+| `mpsc::Receiver<Msg>` 由 consumer 独占，**不进 Mutex** | 阻塞 `recv()` 时不能持锁，否则主线程 Timer / UI 回调全卡死 |
+
+> 更多完整限制清单见仓库内 `AGENTS.md` 的「版本特有 API 限制」小节。
 
 ## 2. 线程模型（三线程架构）
 
