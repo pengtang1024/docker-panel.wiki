@@ -15,19 +15,21 @@ systemctl status docker # Linux 上确认服务 active
 ## 2. 安装 deb 包（Debian / Ubuntu）
 
 从[仓库 Release 页面](https://github.com/pengtang1024/docker-panel/releases)
-下载 `Docker Panel_0.1.0_amd64.deb`，然后：
+下载 `docker-panel_<版本>_amd64.deb`，然后：
 
 ```bash
-sudo dpkg -i Docker Panel_0.1.0_amd64.deb
+sudo dpkg -i docker-panel_<版本>_amd64.deb
 ```
 
-安装后应用菜单里会出现 **Docker Panel**（System 分类），点击启动。
+安装后应用菜单里会出现 **Docker Panel**，点击启动。
+
+> v0.2.0 使用 Slint 纯软件渲染器，deb 包 **不需要 `libgl1`** 等 GPU 依赖。
 
 ### Docker socket 权限
 
-如果启动后右上角状态点是红色、提示权限不足（`permission denied while
-trying to connect to the Docker daemon socket`），把当前用户加入
-`docker` 组并**重新登录**（或重启）：
+如果启动后顶栏 Docker 连接角标显示 **○ 未连接**，且底部状态栏提示
+`permission denied while trying to connect to the Docker daemon socket`，
+把当前用户加入 `docker` 组并**重新登录**（或重启）：
 
 ```bash
 sudo usermod -aG docker $USER
@@ -41,24 +43,31 @@ sudo usermod -aG docker $USER
 
 ```bash
 git clone https://github.com/pengtang1024/docker-panel.git
-cd Docker Panel
+cd docker-panel
 
-cargo run              # 调试运行
-cargo build --release  # 发布构建
-./target/release/Docker Panel
+cargo run                          # 调试运行
+cargo build --release              # 发布构建（体积最小化 profile）
+./target/release/docker-panel      # 启动
+```
+
+Slint software renderer 只依赖系统字体，不需要 `libgl1` 或 Vulkan/OpenGL。
+
+### 代码检查
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo check --all-targets
 ```
 
 ### 手工安装到系统
 
 ```bash
-sudo install -m 755 target/release/Docker Panel /usr/local/bin/Docker Panel
-sudo install -Dm 644 packaging/Docker Panel.svg /usr/share/icons/hicolor/scalable/apps/Docker Panel.svg
-sudo install -Dm 644 packaging/Docker Panel.desktop /usr/share/applications/Docker Panel.desktop
-update-desktop-database ~/.local/share/applications 2>/dev/null || true
+sudo install -m 755 target/release/docker-panel /usr/local/bin/docker-panel
+sudo install -Dm 644 packaging/docker-panel.svg /usr/share/icons/hicolor/scalable/apps/docker-panel.svg
+sudo install -Dm 644 packaging/docker-panel.desktop /usr/share/applications/docker-panel.desktop
+update-desktop-database /usr/share/applications 2>/dev/null || true
 ```
-
-> 注意：`packaging/Docker Panel.desktop` 里的 `Exec` 默认指向开发构建目录，
-> 手工安装时请改成 `Exec=Docker Panel` 或 `/usr/local/bin/Docker Panel`。
 
 ## 4. Windows / macOS
 
@@ -66,41 +75,13 @@ update-desktop-database ~/.local/share/applications 2>/dev/null || true
 
 - **macOS**：启动 Docker Desktop 后 `cargo run` 即可，bollard 会自动
   找到 Docker Desktop 的 socket。
-- **Windows**：同样需要 Docker Desktop；在 PowerShell 里
-  `cargo run --release`。
+- **Windows**：需要 Docker Desktop；在 PowerShell 里 `cargo run --release`。
+  Slint 软件渲染器同样可用，无 GPU 依赖。
 
-## 5. 中文字体
-
-界面默认字体不含中文，Docker Panel 启动时会自动扫描以下目录：
-
-- `/usr/share/fonts`
-- `/usr/local/share/fonts`
-- `~/.local/share/fonts`
-- `~/.fonts`
-
-按 **思源黑体 → Noto Sans/Serif CJK → 文泉驿 → Droid Sans Fallback →
-Uming** 的优先级挑选，同族优先 Regular 字重，找不到时中文会显示为方块，
-但程序仍可正常使用。
-
-安装一款中文字体即可解决：
+## 5. 卸载
 
 ```bash
-# Debian / Ubuntu
-sudo apt install fonts-noto-cjk        # 或 fonts-wqy-zenhei
-
-# Fedora
-sudo dnf install google-noto-sans-cjk-fonts
-
-# Arch
-sudo pacman -S noto-fonts-cjk
-```
-
-图标使用内置的 Material Icons（已编译进二进制），无需额外安装。
-
-## 6. 卸载
-
-```bash
-sudo dpkg -r Docker Panel     # deb 安装
+sudo dpkg -r docker-panel       # deb 安装
 # 或删除手工放置的二进制、desktop、图标文件
 ```
 
