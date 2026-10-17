@@ -1,6 +1,6 @@
 # 架构设计
 
-本文介绍 Docker Panel v0.2.0 的 Slint 三线程架构、模块分层、消息流与
+本文介绍 Docker Panel 的 Slint 三线程架构、模块分层、消息流与
 关键设计决策。仓库中的同名文档位于 `docs/architecture.md`，内容保持同步。
 
 ## 1. 技术栈（精确版本）
@@ -8,8 +8,8 @@
 | 组件 | 精确版本 | Feature / 备注 |
 |------|----------|----------------|
 | Rust | stable | edition 2021 |
-| Slint | **1.14** | `backend-winit` + `renderer-software` + `software-renderer-systemfonts` + `compat-1-2` + `std` |
-| slint-build | **1.14** | build-dependency |
+| Slint | **1.18.1** | `backend-winit` + `renderer-software` + `software-renderer-systemfonts` + `compat-1-18` + `std`；strict 模式已验证编译通过 |
+| slint-build | **1.18.1** | build-dependency；`compile_with_config` + `with_bundled_translations("translations")` |
 | bollard | **0.21** | Docker Engine API 纯 async 客户端 |
 | tokio | **1.x** | `rt-multi-thread` + `macros` + `time` + `sync` + `rt`（default-features=false） |
 | futures | **0.3** | — |
@@ -21,15 +21,20 @@
 
 写代码时必须按下方版本的 API 行为写，禁止假设新版有的功能：
 
-**Slint 1.14 特有限制**（已按这个版本设计 UI，升级后需重新核对）：
+**Slint 1.18 已验证限制**（升级后需重新核对）：
 
 | 限制 | 实际行为 | 绕过方式 |
 |------|----------|----------|
-| TabWidget 没有 `current-tab` property | 无法编程式切 Tab | 改成条件渲染 `if root.show_logs { LogPanel { ... } }` |
+| TabWidget 没有 `current-tab` property | 无法编程式切 Tab | 改成条件渲染或自绘 TabBar |
 | ListView delegate 没有内置 MouseArea | 点 delegate 空白区不触发点击 | delegate 声明 `callback xxx(string);` + app.slint 注入实现 |
-| TabWidget 子组件不继承 parent 尺寸 | Tab 容器不传 width/height | 实例化处**硬设** `width: 320px; height: 600px;` |
+| delegate 不能直接 import AppActions global | 跨文件 global 可见性有坑 | 只声明 callback 属性，组装层注入实现 |
+| TabWidget 子组件不继承 parent 尺寸 | Tab 容器不传 width/height | 实例化处**硬设**尺寸 |
 | `software-renderer-systemfonts` 不打包字体 | 只从系统读字形 | 依赖系统装了 Noto CJK / 文泉驿 等 |
 | `invoke_from_event_loop` 主线程安全 | 闭包里**绝不**碰 `Mutex<AppState>` | 只读闭包外 clone 的参数 |
+| FocusScope 聚焦方法名是 `focus()` | 没有 `force-focus` | — |
+| 无焦点元素时完全不派发按键 | 全局快捷键失效 | 根级 FocusScope 包裹全部 UI + 启动焦点引导 |
+| 条件渲染移除焦点元素后焦点悬空 | 弹层关闭后按键无人处理 | 关闭处主动调 `global-shortcuts.focus()` 归还 |
+| `select_bundled_translation` 必须在首个组件创建后调用 | 之前调用恒报 `NoTranslationsBundled` | 放在 `MainWindow::new()` 之后 |
 
 **tokio 1.x 版本关键规则**：
 
@@ -37,48 +42,55 @@
 |------|------|
 | Runtime 必须是 `rt-multi-thread` | `current_thread` 单线程下后台 Docker 任务可能无法调度 |
 | spawn 前必须 clone handle：`let h = rt.handle().clone(); h.spawn(...)` | 闭包里不能持有 `&Runtime` 引用 |
-| `mpsc::Receiver<Msg>` 由 consumer 独占，**不进 Mutex** | 阻塞 `recv()` 时不能持锁，否则主线程 Timer / UI 回调全卡死 |
+| `mpsc::Receiver<Msg>` 由 consumer 独占，**不进 Mutex** | 阻塞 `recv()` 时不能持锁，否则主线程 UI 回调全卡死 |
 
-> 更多完整限制清单见仓库内 `AGENTS.md` 的「版本特有 API 限制」小节。
+> 更多完整限制清单见仓库内 `AGENTS.md`。
 
 ## 2. 线程模型（三线程架构）
 
 ```
 主线程 (ui.run() 阻塞)          consumer 线程                  tokio runtime (多线程)
 ┌──────────────────────┐       ┌────────────────────────┐       ┌───────────────────┐
-│ Slint Timer 3s ──lock─▶│ recv() 阻塞（锁外）           │       │ spawn 异步任务      │
-│ 手动刷新 ───────lock─▶│ drain_messages            │       │ bollard API 调用    │
-│ UI 回调 ────────lock─▶│ build_container_rows      │◀──────│ follow_logs 流      │
-│                        │ build_image_rows          │       │ inspect_container   │
-│                        │ build_detail_data          │       │                     │
-│                        │ build_log_lines            │       │                     │
-│                        │ drop state ────────────────lock release
-│                        │ invoke_from_event_loop     │       │                     │
+│ UI 回调（搜索/排序/    │       │ recv_timeout(200ms) 循环 │       │ 3s 刷新 interval    │
+│  操作/快捷键）──lock─▶│ drain_messages            │       │ 6s stats interval   │
+│ 窗口关闭 → shutdown   │ build_*_rows ×4           │       │ spawn 异步任务      │
+│   flag                │ detail_fmt::build_detail  │◀──────│ bollard API 调用    │
+│                        │ drop(s) ──────────────────lock rel│ tx.send(Msg)        │
+│                        │ invoke_from_event_loop     │       │ follow_logs 流      │
 │                        │   apply_lists / apply_detail       │                     │
-│                        │   set_log_lines / set_...  │       │                     │
 └──────────────────────┘       └────────────────────────┘       └───────────────────┘
      Mutex<AppState>                 mpsc::Receiver<Msg>          spawn(async { ... })
-                                     （consumer 独占，不进 Mutex）
+   + shutdown: AtomicBool            （consumer 独占，不进 Mutex）
 ```
+
+### 定时刷新走 tokio interval（不是 Slint Timer）
+
+软件渲染器 + MCP 模式下 Slint Timer 不触发（连 debug eprintln 都没有），定时任务全部改为 tokio interval：
+
+- **3s 列表刷新**（`consumer::spawn_refresh_interval`）：每 tick 发起容器/镜像列表任务，结果走 `tx.send(Msg::*)`。网络/卷不在 3s 周期内，由操作后刷新与搜索/排序回调即时重建（`ui_apply::refresh_lists_now`）。
+- **6s stats 采样**（`bootstrap::spawn_stats_interval`）：join_all 拉所有 running 容器 stats，首帧跳过——双采样 CPU% 算法需要前一帧。
+- UI 回调与 interval tick 本身**不**碰 Slint Model——只发任务/改 state，consumer 统一调用 `invoke_from_event_loop` 更新 UI。
 
 ### Receiver 不进 Mutex —— 死锁唯一保证
 
 `mpsc::Receiver<Msg>` 由 consumer 线程**独占所有权**，**不**放在 `AppState` 里。
-这样 `rx.recv()` 永远不会阻塞主线程拿 state 锁。
+这样 `rx.recv_timeout(200ms)` 永远不会阻塞主线程拿 state 锁。
 如果 Receiver 放进 Mutex，consumer 阻塞 `recv()` 时持有锁 → 主线程任何
-`state.lock()`（Timer 回调、UI 回调）全卡死。
+`state.lock()`（UI 回调、interval tick）全卡死。
 
-### pump_and_apply 两阶段铁律
+### pump_and_apply 两阶段铁律（consumer.rs）
 
 Phase 1 — **锁内**（微秒级，只做内存操作）：
 
 ```rust
 let Ok(mut s) = state.lock() else { return };
-s.drain_messages(rx, first);           // 逐条 handle_one 更新状态
-let cm = build_container_rows(&s);     // 纯读取构造行数据
-let im = build_image_rows(&s);
-let detail = s.build_detail_data();    // 17 字段 SharedString 元组
-let lm: Vec<LogLineRow> = s.logs.iter().map(...).collect();
+let (need_update, latest_msg) = s.drain_messages(rx, first);
+let (cm, im, nm, vm) = (build_container_rows(&s), build_image_rows(&s),
+                        build_network_rows(&s), build_volume_rows(&s));
+let detail_data = detail_fmt::build_detail_data(&s);         // 18 字段 SharedString 元组
+let image_detail_data = detail_fmt::build_image_detail_data(&s);
+let log_lines: Vec<LogLineRow> = s.logs.iter().map(...).collect();
+// 操作完成立即刷新（ActionDone / PullDone / CleanupDone）→ 锁内 s.refresh()
 drop(s);  // ⚠️ 必须在 invoke_from_event_loop 之前释放锁
 ```
 
@@ -87,27 +99,34 @@ Phase 2 — **锁外**：
 ```rust
 invoke_from_event_loop(move || {
     let Some(ui) = ui_w.upgrade() else { return };
-    ui_apply::apply_lists(&ui, cm, im, lm);       // 三个 ModelRc 一次性 set
-    ui_apply::apply_detail(&ui, &detail);          // None 时无操作
-    ui.set_container_count(...);
-    ui.set_docker_ok(...);
-    // ... status_text / pull_open / pull_busy ...
+    ui_apply::apply_lists(&ui, cm, im, nm, vm, lm);   // 5 个 ModelRc 一次灌入
+    // ... counts / sort_field / status_text / docker_ok / pull_open ...
+    ui_apply::apply_detail(&ui, &detail_data);        // None 时无操作
+    ui_apply::apply_image_detail(&ui, &image_detail_data);
 }).ok();
 ```
 
 闭包里**绝不碰 state**。
 
+### 优雅退出
+
+`rx.recv_timeout(200ms)` 替代阻塞 `recv()`，每次 timeout 检查 `AppState.shutdown` flag。
+窗口关闭 → flag=true → consumer ~250ms 内 break → join → state/runtime 自然 drop。
+
 ## 3. 消息流（Msg 变体一览）
 
 | 变体 | 触发源 | UI 行为 |
 |------|--------|---------|
-| `Containers(Result<Vec>)` | Timer 刷新 / 手动刷新 | 替换容器列表 + 剪除失效选择 |
-| `Images(Result<Vec>)` | Timer 刷新 / 手动刷新 | 替换镜像列表 + 剪除失效选择 |
+| `Containers(Result<Vec>)` | 3s interval / 手动刷新 | 替换容器列表 + 剪失效选择 |
+| `Images(Result<Vec>)` | 3s interval / 手动刷新 | 替换镜像列表 + 剪失效选择 |
+| `Networks(Result<Vec>)` | 3s interval / 手动刷新 / 操作后刷新 | 替换网络列表（网络视图） |
+| `Volumes(Result<Vec>)` | 3s interval / 手动刷新 / 操作后刷新 | 替换卷列表（卷视图） |
+| `Stats(String id, ContainerStatsSnapshot)` | 6s stats interval | 写入 `stats_prev` 双采样缓冲 → CPU%/内存/网络列 |
 | `PullProgress(String)` | pull_image 进度闭包 | 状态文本更新 |
-| `PullDone(Result)` | pull_image 结束 | 关弹窗 + 刷新镜像列表 |
-| `ActionDone(desc, Result)` | 启停重启删除操作 | 状态文本展示 |
-| `CleanupDone(Result)` | cleanup prune 完成 | 状态文本展示 |
-| `ContainerDetail(Result<ContainerDetail>)` | inspect_container | 替换 `AppState.detail`，灌入 DetailPanel |
+| `PullDone(Result)` | pull_image 结束 | 关弹窗 + **锁内立即 `s.refresh()`** |
+| `ActionDone(desc, Result)` | 启停重启删除操作 | 状态文本 + **锁内立即 `s.refresh()`** |
+| `CleanupDone(Result)` | cleanup prune 完成 | 状态文本 + **锁内立即 `s.refresh()`** |
+| `ContainerDetail(Result<ContainerDetail>)` | inspect_container | 替换 `AppState.detail`，pump_and_apply 灌入 Drawer 详情 Tab |
 | `LogLine(String)` | follow_logs Stream | 推入 `AppState.logs`（环形缓冲 cap=500） |
 
 **统一套路**：所有 Docker 结果都走 `tx.send(Msg)`——不直接碰 Slint Model，
@@ -115,26 +134,29 @@ invoke_from_event_loop(move || {
 
 ## 4. Slint UI 模块
 
-8 个 `.slint` 文件，app.slint 是唯一组装入口，子文件间**不互相 import**。
+16 个 `.slint` 文件按职责拆分，app.slint 是唯一组装入口，子文件间**不互相 import**。
 
 ```
-                               app.slint（组装层 + 布局）
-                          ╱ ╲   ╱ ╲   ╱ ╲   ╱ ╲   ╱ ╲
-                         ╱   ╲ ╱   ╲ ╱   ╲ ╱   ╲ ╱   ╲
-            models.slint  delegates.slint  headers.slint  panes.slint  dialogs.slint
-            (数据桥)       (行视图+cb注入)  (表头列宽对齐)   (横向strip)   (弹窗)
-                 │              │              │
-                 └──────┬───────┴──────────────┘
-                        ▼
-              右侧 TabWidget
-           ┌──────────┴──────────┐
-           ▼                     ▼
-     detail-panel.slint    log-panel.slint
-     (17 字段 in-out)       (ListView 滚动)
+docker-panel/
+├── app.slint              MainWindow：根级 global-shortcuts FocusScope（快捷键）+ 布局组装
+├── theme.slint            浅/深双主题 22 语义色令牌 + 字号/间距，theme_mode 三态
+├── models.slint           ContainerRow / ImageRow / LogLineRow / NetworkRow / VolumeRow struct
+├── top-bar.slint          TopBar：logo + 连接状态 + 搜索框(Ctrl+K) + 主题/刷新/清理/拉取按钮
+├── sub-bar.slint          SubBar：筛选 chips + 排序 + 4 视图 tabs
+├── cards.slint            容器/镜像/网络/卷四种资源卡片网格
+├── foot-bar.slint         底部 8 项资源概览
+├── batch-bar.slint        批量操作浮动栏（选中容器才显示）
+├── drawer.slint           右侧抽屉：详情/日志/环境 三 Tab
+├── detail-panel.slint     DetailRow + 详情 kv section（drawer 复用）
+├── dialogs.slint          PullDialog + CleanupDialog 弹窗
+├── delegates.slint        容器/镜像表格行（RowGroup/RowContainer/RowImage）
+├── network-views.slint    网络/卷表格行（RowNetwork/RowVolume）
+├── headers.slint          各视图表头（列宽严格对齐 delegates）
+└── components.slint       IconBtn / Dot / CheckCell 等原子组件
 ```
 
-**delegates 不 import AppActions global**——只声明 `callback` 属性，由 app.slint 的
-ListView 循环注入实现，绕开跨文件 global 兼容性坑。
+**delegates 不 import AppActions global**——只声明 `callback` 属性，由 app.slint
+注入实现，绕开跨文件 global 兼容性坑。
 
 **TabWidget 内容必须显式 width/height**——Slint Tab 容器不传 parent 尺寸。
 
@@ -142,32 +164,44 @@ ListView 循环注入实现，绕开跨文件 global 兼容性坑。
 
 ```
 src/
-├── main.rs              桥接中枢：consumer 线程 + 定时刷新 + pump_and_apply
-├── slint_gen.rs         slint::include_modules!() 集中入口（仅 7 行）
-├── models.rs            Msg / ContainerInfo / ImageInfo / ContainerDetail
-├── ui_state.rs          AppState + drain_messages + handle_one + build_detail_data
-├── ui_update.rs         derive_update(Msg → UiUpdate) + UiUpdate 结构体
-├── ui_apply.rs          apply_detail / apply_lists — 把 set_d_xxx 和 set_xxx 抽离
-├── callbacks.rs         顶栏按钮 + PullDialog + CleanupDialog 回调绑定
-├── callbacks_container.rs   AppActions container_* 回调（toggle/restart/remove/logs）
+├── main.rs              组装入口：i18n → AppState → MainWindow → consumer/bootstrap 启动 → ui.run() → 优雅退出
+├── slint_gen.rs         slint::include_modules!() 集中入口
+├── i18n.rs              locale 检测（zh*→zh_CN）+ Rust 侧 t() + slint_language()
+├── config.rs            AppConfig 持久化（directories + 手写 JSON 原子写）
+├── consumer.rs          consumer 线程：recv_timeout Msg 泵 pump_and_apply + 3s 刷新 interval
+├── bootstrap.rs         6s stats 采样 interval + 首屏四列表加载 + inspect 首容器
+├── models.rs            Msg(+Stats/Networks/Volumes) / ContainerInfo / ImageInfo / ContainerDetail 等
+├── batch.rs             BatchState 多选状态
+├── ui_state.rs          AppState + drain_messages + persist
+├── detail_fmt.rs        详情/镜像详情 → SharedString 元组格式化（format_bytes）
+├── ui_rows.rs           4 种行构建 + Compose 分组排序 + 网络/卷搜索过滤
+├── ui_update.rs         derive_update(Msg → UiUpdate)
+├── ui_apply.rs          apply_detail / apply_lists / refresh_lists_now
+├── callbacks.rs         回调绑定中枢 + restore_config（含启动焦点引导）
+├── callbacks_container.rs   AppActions container_* 回调
 ├── callbacks_image.rs       AppActions image_remove 回调
 └── docker/
     ├── mod.rs           connect() + pub use 重导出
     ├── containers.rs    list / start / stop / restart / remove
     ├── images.rs        list / pull（含进度闭包）/ remove
     ├── logs.rs          inspect_container + follow_logs（Stream → tx.send）
+    ├── stats.rs         fetch_stats + compute_cpu_delta（双采样 CPU%）
+    ├── netvol.rs        list_networks / list_volumes
+    ├── image_details.rs inspect_image → ImageDetail
     └── system.rs        cleanup prune
 ```
 
-**代码规范：所有文件 ≤ 300 行。**
+**代码规范：所有文件 ≤ 300 行，超过必须按职责拆分。**
 
 ## 6. Docker 接入约定
 
 - 连接：`Docker::connect_with_local_defaults()`，自动读 `DOCKER_HOST`，默认 `/var/run/docker.sock`
-- 错误统一转中文 `String` 上抛，UI 层展示
+- 错误统一转 `Result<T, String>` 上抛，UI 层展示本地化文本
 - 删除容器 `force=true`；删除镜像 `force=true`，被引用时 Docker 拒绝
-- `inspect_container` → `ContainerDetail`，17 个字段
+- `inspect_container` → `ContainerDetail`，18 个字段（含 Labels）
+- `inspect_image` → `ImageDetail`，14 个字段
 - `follow_logs`：`.follow(true).tail("200")` 返回 Stream，逐行 `tx.send(Msg::LogLine(line))`
+- stats：`docker.stats()` 返回 Stream，`.next().await` 取第一帧；双采样 CPU% 用 `compute_cpu_delta`
 - 清理：stopped → `prune_containers` / dangling → `prune_images(true)` / unused → `prune_images(-a)`
 
 ### bollard 0.21 易踩坑速查
@@ -175,7 +209,14 @@ src/
 | 项目 | 实际类型 | 备注 |
 |------|----------|------|
 | `LogOutput` | `LogOutput::StdOut { message: Bytes }` | struct 变体，不是 tuple |
-| `ContainerStateStatusEnum` | 没有 Default | 需手动 `.to_string()` |
-| `NetworkSettings.ports` | `Option<HashMap<..., Option<Vec<PortBinding>>>>` | 双层 Option |
+| `ContainerStateStatusEnum` | 没有 Default | `.as_ref().map(\|e\| e.to_string()).unwrap_or_default()` |
+| `NetworkSettings.ports` | `Option<HashMap<String, Option<Vec<PortBinding>>>>` | 双层 Option |
 | `PortBinding.host_port` | `Option<String>` | 不是 u16 |
 | `LogsOptionsBuilder.tail` | 收 `&str` | 不是 `String` |
+| `StatsOptionsBuilder` 路径 | `bollard::query_parameters::StatsOptionsBuilder` | 不是 `bollard::stats::*` |
+| `list_networks` | 不用泛型参数 | `Some(ListNetworksOptionsBuilder::default().build())` |
+| `list_volumes` | 需要 type annotation | `list_volumes(None::<ListVolumesOptions>)` |
+| `Network` struct 字段 | 没有 `containers` 映射 | driver/scope/name/id 都是 `Option<String>` |
+| `ContainerStatsResponse.networks` | `Option<HashMap<String, ContainerNetworkStats>>` | `rx_bytes/tx_bytes` 是 **u64**（不是 Option） |
+| `docker.stats()` | 返回 Stream（不是 future） | `.next().await` 取第一帧 |
+| 依赖 | `futures-util = "0.3"` | 提供 `StreamExt` / `join_all` |
