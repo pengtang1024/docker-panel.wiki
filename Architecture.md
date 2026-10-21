@@ -134,29 +134,42 @@ invoke_from_event_loop(move || {
 
 ## 4. Slint UI 模块
 
-16 个 `.slint` 文件按职责拆分，app.slint 是唯一组装入口，子文件间**不互相 import**。
+31 个 `.slint` 文件按职责拆分，app.slint 是唯一组装入口，子文件间**不互相 import**。
 
 ```
 docker-panel/
-├── app.slint              MainWindow：根级 global-shortcuts FocusScope（快捷键）+ 布局组装
+├── app.slint              MainWindow：根级 global-shortcuts FocusScope（快捷键）+ 布局组装 + M3 色板接线
+├── app-actions.slint      AppActions global：UI → Rust 的唯一回调入口
 ├── theme.slint            浅/深双主题 22 语义色令牌 + 字号/间距，theme_mode 三态
-├── models.slint           ContainerRow / ImageRow / LogLineRow / NetworkRow / VolumeRow struct
+├── material-theme.slint   M3 色板映射：Theme.* → MaterialScheme（@material 组件跟随应用主题）
+├── models.slint           ContainerRow / ImageRow / NetworkRow / VolumeRow / DetailPair / LogRow / LedgerSummary
 ├── top-bar.slint          TopBar：logo + 连接状态 + 搜索框(Ctrl+K) + 主题/刷新/清理/拉取按钮
 ├── sub-bar.slint          SubBar：筛选 chips + 排序 + 4 视图 tabs
-├── cards.slint            容器/镜像/网络/卷四种资源卡片网格
+├── cards.slint            资源列表区：容器视图走台账，镜像/网络/卷走卡片网格
+├── ledger.slint           容器台账区：列宽统一计算 + 表头（可点击排序）+ @material ListView 虚拟化行
+├── ledger-row.slint       台账行 delegate（30px）：状态轨 / 勾选框 / 微条 / 行内操作
+├── ledger-band.slint      台账概览带：4 个计数 + CPU 占用 TOP4
+├── ledger-cols.slint      台账列宽契约 global（表头与行共用同一组列宽）
+├── card-image.slint       镜像卡片（运行/删除）
+├── card-netvol.slint      网络/卷卡片（共用布局）
+├── skel.slint             骨架屏占位
 ├── foot-bar.slint         底部 8 项资源概览
 ├── batch-bar.slint        批量操作浮动栏（选中容器才显示）
-├── drawer.slint           右侧抽屉：详情/日志/环境 三 Tab
-├── detail-panel.slint     DetailRow + 详情 kv section（drawer 复用）
-├── dialogs.slint          PullDialog + CleanupDialog 弹窗
-├── delegates.slint        容器/镜像表格行（RowGroup/RowContainer/RowImage）
-├── network-views.slint    网络/卷表格行（RowNetwork/RowVolume）
-├── headers.slint          各视图表头（列宽严格对齐 delegates）
-└── components.slint       IconBtn / Dot / CheckCell 等原子组件
+├── drawer.slint           右侧抽屉：详情/日志/环境 三 Tab（滚动容器用 @material ScrollView+ListView）
+├── drawer-detail-row.slint 详情/环境行（kv / 代码盒 / 挂载 chip）
+├── drawer-log-row.slint   日志行 delegate（虚拟化 ListView 的一行 = 一条日志）
+├── dialogs.slint          PullDialog + CleanupDialog 弹窗（继承 DialogShell）
+├── menu-layers.slint      排序菜单 + 卡片「···」菜单
+└── components-*.slint     原子组件库按职能拆分：interact / nav / form / chip / align / state / empty / feedback / dialog
 ```
 
 **delegates 不 import AppActions global**——只声明 `callback` 属性，由 app.slint
 注入实现，绕开跨文件 global 兼容性坑。
+
+**台账列宽必须由父级统一计算后显式下发**——Slint `HorizontalLayout` 先给每个子项
+「首选宽度」（`Text` = 文本自然宽度），再把剩余空间按 `horizontal-stretch` 分；
+弹性列若直接写 `horizontal-stretch: 1`，文本一长列就被撑宽，CPU / 内存列起点逐行漂移，
+表格失去扫读价值。`LedgerArea` 算好 `name_w` / `image_w` 后显式下发给表头与行。
 
 **TabWidget 内容必须显式 width/height**——Slint Tab 容器不传 parent 尺寸。
 
@@ -174,7 +187,7 @@ src/
 ├── batch.rs             BatchState 多选状态
 ├── ui_state.rs          AppState + drain_messages + persist
 ├── detail_fmt.rs        详情/镜像详情 → SharedString 元组格式化（format_bytes）
-├── ui_rows.rs           4 种行构建 + Compose 分组排序 + 网络/卷搜索过滤
+├── ui_rows/              行构建：containers（容器台账行）/ ledger（概览带 + 台账入口）/ images / netvol（网络/卷）
 ├── ui_update.rs         derive_update(Msg → UiUpdate)
 ├── ui_apply.rs          apply_detail / apply_lists / refresh_lists_now
 ├── callbacks.rs         回调绑定中枢 + restore_config（含启动焦点引导）
