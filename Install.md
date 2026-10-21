@@ -85,4 +85,6 @@ sudo dpkg -r docker-panel       # deb 安装
 # 或删除手工放置的二进制、desktop、图标文件
 ```
 
-Docker Panel 不写任何配置文件、不常驻后台，卸载无残留。
+Docker Panel 不常驻后台、不注册系统服务，卸载后只剩一个界面状态文件：
+`~/.config/docker-panel/config.json`（删不删都行，里面只记主题 / 视图 /
+筛选 / 排序 / 搜索词）。
