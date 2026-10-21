@@ -220,17 +220,19 @@ invoke_from_event_loop(move || {
 
 ## 4. Slint UI 模块
 
-31 个 `.slint` 文件按职责拆分，app.slint 是唯一组装入口，子文件间**不互相 import**。
+33 个 `.slint` 文件按职责拆分，app.slint 是唯一组装入口，子文件间**不互相 import**。
 
 ```
 docker-panel/
 ├── app.slint              MainWindow：根级 global-shortcuts FocusScope（快捷键）+ 布局组装 + M3 色板接线
 ├── app-actions.slint      AppActions global：UI → Rust 的唯一回调入口
+├── main-area.slint        主列表工作区：Compose 侧栏树 + SubBar + BatchBar + CardsArea（从 app.slint 拆出）
 ├── theme.slint            浅/深双主题 22 语义色令牌 + 字号/间距，theme_mode 三态
 ├── material-theme.slint   M3 色板映射：Theme.* → MaterialScheme（@material 组件跟随应用主题）
-├── models.slint           ContainerRow / ImageRow / NetworkRow / VolumeRow / DetailPair / LogRow / LedgerSummary
+├── models.slint           ContainerRow / ImageRow / NetworkRow / VolumeRow / ComposeNode / DetailPair / LogRow / LedgerSummary
 ├── top-bar.slint          TopBar：logo + 连接状态 + 搜索框(Ctrl+K) + 主题/刷新/清理/拉取按钮
-├── sub-bar.slint          SubBar：筛选 chips + 排序 + 4 视图 tabs
+├── sub-bar.slint          SubBar：状态筛选 chips + 排序 + 4 视图 tabs
+├── compose-tree.slint     Compose 侧栏树：项目 → 服务两级 + 全部容器 / 独立容器（@material ListView）
 ├── cards.slint            资源列表区：容器视图走台账，镜像/网络/卷走卡片网格
 ├── ledger.slint           容器台账区：列宽统一计算 + 表头（可点击排序）+ @material ListView 虚拟化行
 ├── ledger-row.slint       台账行 delegate（30px）：状态轨 / 勾选框 / 微条 / 行内操作
@@ -259,6 +261,12 @@ docker-panel/
 
 **TabWidget 内容必须显式 width/height**——Slint Tab 容器不传 parent 尺寸。
 
+**侧栏树一行两个热区**——展开箭头与标签各有一个 TouchArea，箭头必须声明在标签**之前**
+（Slint 按声明顺序命中，后声明的兄弟节点先拿事件）；树用 @material `ListView` 而非
+`ScrollView + VerticalLayout`（Flickable 的非布局子元素高度默认吃到 100% 视口高，
+多行会被等比压扁、永不溢出）。侧栏只在容器视图实例化，条件渲染移除焦点元素后要
+主动 `global-shortcuts.focus()` 归还焦点。
+
 ## 5. Rust 模块
 
 ```
@@ -272,8 +280,10 @@ src/
 ├── bootstrap.rs         首屏加载 / 6s stats 采样 / 30s 卷占用 / 主题监听
 ├── models.rs            Msg / ContainerInfo / ImageInfo / ContainerDetail / ImageDetail 等
 ├── batch.rs             BatchState 多选状态
+├── compose_scope.rs     Compose 侧栏树状态：ComposeScope（全部/项目/服务/独立容器）+ ComposeState（范围 + 展开集合）
 ├── ui_state.rs          AppState + drain_messages + rows_epoch + 日志流状态字段
-│   └── log_sync.rs      日志窗口裁剪 + UI 行模型同步账（LogSyncPlan: Append / Reset）
+│   ├── log_sync.rs      日志窗口裁剪 + UI 行模型同步账（LogSyncPlan: Append / Reset）
+│   └── config_io.rs     AppState ↔ config.json 读写（字段搬运，越界值回落默认）
 ├── follow_runtime.rs    日志流运行时：建流 / 退避重连 / 探针判定 / 保活降级
 ├── log_status.rs        日志流提示文案唯一定义处（重连中 / 已恢复 / 已停止）
 ├── render.rs            CachedModel 差量同步（thread_local 缓存）+ 日志行 Append/Reset
@@ -285,9 +295,10 @@ src/
 │   ├── image.rs         镜像详情（概览 + 配置）
 │   └── netvol.rs        网络 / 卷详情
 ├── ui_rows/
-│   ├── mod.rs           行构建入口（容器台账 / 镜像 / 网络 / 卷 / Compose 芯片）
-│   ├── containers.rs    台账行构建（筛选 / 排序 / 归一化比例）
+│   ├── mod.rs           行构建入口（容器台账 / 镜像 / 网络 / 卷 / Compose 侧栏树）
+│   ├── containers.rs    台账行构建（筛选 / 排序 / 归一化比例 / compose 范围过滤 / scoped_counts）
 │   ├── ledger.rs        概览带（4 计数 + CPU TOP4）+ 台账行入口
+│   ├── compose_tree.rs  Compose 侧栏树节点构建（扁平可见列表）
 │   ├── images.rs        镜像行 / 卡片
 │   └── netvol.rs        网络 / 卷行 / 卡片
 ├── callbacks.rs         回调绑定中枢 + restore_config（含启动焦点引导）
@@ -295,6 +306,7 @@ src/
 ├── callbacks_drawer.rs       抽屉 Tab 切换
 ├── callbacks_image.rs       镜像删除
 ├── callbacks_netvol.rs      网络 / 卷删除
+├── callbacks_compose.rs     Compose 侧栏树回调（选中范围 / 展开收起；compose 状态的唯一写入方）
 └── docker/
     ├── mod.rs           connect() + pub use 重导出
     ├── containers.rs    list / start / stop / restart / remove
