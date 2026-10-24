@@ -7,6 +7,16 @@ Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依�
 - 许可证：MIT
 - 当前版本：**v0.4.2**（2026-10-22 发布）
 
+## 界面预览
+
+| 容器台账（内联 Compose 树） | 镜像表格列表 |
+|:---:|:---:|
+| ![容器台账](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/ledger-expanded.png) | ![镜像列表](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/images.png) |
+| **右侧抽屉（详情 / 日志 / 环境）** | **清理弹窗** |
+| ![右侧抽屉](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/drawer.png) | ![清理弹窗](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/cleanup.png) |
+
+> 截图来自 Linux + Wayland + 深色主题，使用 Slint MCP 直接抓取窗口。
+
 ## 它能做什么
 
 ### 统一列表布局（无侧栏）
@@ -62,6 +72,17 @@ Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依�
 
 - 顶栏 Docker 连接角标：● 已连接 / ○ 未连接
 - 底部栏 8 项资源概览（Docker / 容器 / 镜像 / 网络 / 卷 / CPU / 内存 / 磁盘）+ 最近操作结果
+
+## 当前限制
+
+- 无 Docker Compose 导入 / 导出、无定时清理
+- 镜像 / 网络 / 卷不支持多选批量；网络 / 卷没有行内删除入口
+- 镜像行的 ▶（Run）按钮尚未接入真正的 `docker run`
+- 断流窗口的日志不补回；日志窗口最多 2000 行
+- 容器停止后不自动重连日志流，需要重新切到日志 Tab
+- `DOCKER_HOST` 仅识别 `unix://` 路径，不支持 tcp / ssh 远程连接
+
+完整说明见 [[FAQ|常见问题]]。
 
 ## 快速开始
 

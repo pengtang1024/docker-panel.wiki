@@ -138,7 +138,7 @@ ui/
 ├── drawer-log-row.slint     日志行 delegate（虚拟化）
 ├── dialogs.slint            PullDialog + CleanupDialog（继承 DialogShell）
 ├── menu-layers.slint        排序菜单 + 行「···」菜单浮层
-└── components-*.slint       原子组件库（9 个）：interact / nav / form / chip / align /
+└── components-*.slint       原子组件库（其余 9 个）：interact / nav / form / chip / align /
                              state / empty / feedback / dialog
 ```
 
