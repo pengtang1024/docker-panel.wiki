@@ -1,7 +1,7 @@
 # Docker Panel Wiki
 
-**Docker Panel** 是一款极简 Docker 桌面管理工具。
-Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依赖、零 Electron、零运行时。
+**Docker Panel** 是一款极简 Docker Engine 桌面管理面板。
+Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依赖、零 Electron / Node 运行时。
 
 - 仓库地址：<https://github.com/pengtang1024/docker-panel>
 - 许可证：MIT

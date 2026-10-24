@@ -223,7 +223,7 @@ deb 包的 `Depends` 里没有 `libgl1`。
 
 ### 为什么叫 Docker Panel？
 
-**Docker** + **Panel**——一个只做 Docker 日常管理的极简面板工具，
+**Docker** + **Panel**——一个只做 Docker Engine 日常管理的极简面板工具，
 保持单二进制、零守护进程、零账号体系。
 
 ### 支持容器 / 镜像的创建编辑吗？
