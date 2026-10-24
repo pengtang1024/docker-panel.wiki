@@ -9,21 +9,22 @@ docker version          # 能正常打印版本即可
 systemctl status docker # Linux 上确认服务 active
 ```
 
-默认通过本机 unix socket `/var/run/docker.sock` 连接，也支持
-`DOCKER_HOST` 环境变量指向远程守护进程，见 [[FAQ|常见问题]]。
+默认通过本机 unix socket `/var/run/docker.sock` 连接；`DOCKER_HOST=unix://...`
+可指定其它本机 socket 路径（当前不读取 tcp / ssh 远程地址），见 [[FAQ|常见问题]]。
 
 ## 2. 安装 deb 包（Debian / Ubuntu）
 
 从[仓库 Release 页面](https://github.com/pengtang1024/docker-panel/releases)
-下载 `docker-panel_<版本>_amd64.deb`，然后：
+下载最新版本，例如 `docker-panel_0.4.2_amd64.deb`，然后：
 
 ```bash
-sudo dpkg -i docker-panel_<版本>_amd64.deb
+sudo dpkg -i docker-panel_0.4.2_amd64.deb
 ```
 
 安装后应用菜单里会出现 **Docker Panel**，点击启动。
 
-> v0.2.0 使用 Slint 纯软件渲染器，deb 包 **不需要 `libgl1`** 等 GPU 依赖。
+> 使用 Slint 纯软件渲染器，deb 包**不需要 `libgl1`**、Vulkan 或 OpenGL 等 GPU 依赖；
+> 运行时只读取系统字体（fontconfig）。
 
 ### Docker socket 权限
 
@@ -39,24 +40,33 @@ sudo usermod -aG docker $USER
 
 ## 3. 从源码构建
 
-需要 Rust stable（edition 2021）：
+需要 Rust stable（edition 2021）。Debian / Ubuntu 上先装常见构建依赖（缺什么补什么）：
+
+```bash
+sudo apt install build-essential pkg-config \
+  libfontconfig1-dev libxkbcommon-dev libx11-dev libwayland-dev
+```
+
+然后：
 
 ```bash
 git clone https://github.com/pengtang1024/docker-panel.git
 cd docker-panel
 
 cargo run                          # 调试运行
-cargo build --release              # 发布构建（体积最小化 profile）
+cargo build --release --locked     # 发布构建（体积最小化 profile）
 ./target/release/docker-panel      # 启动
 ```
 
-Slint software renderer 只依赖系统字体，不需要 `libgl1` 或 Vulkan/OpenGL。
+发布 profile 已开启 `opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip，
+当前二进制约 **13MB**。
 
 ### 代码检查
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
+cargo test
 cargo check --all-targets
 ```
 
@@ -69,16 +79,21 @@ sudo install -Dm 644 packaging/docker-panel.desktop /usr/share/applications/dock
 update-desktop-database /usr/share/applications 2>/dev/null || true
 ```
 
-## 4. Windows / macOS
+## 4. Wayland / X11
+
+两者都支持。Wayland 下程序会显式设置 `xdg_app_id = docker-panel`，以便
+GNOME Shell 正确匹配 `.desktop` 文件并显示应用图标；X11 下由 winit 用 `argv[0]`
+生成 `WM_CLASS`（class 段为 `docker-panel`）。
+
+## 5. Windows / macOS
 
 代码跨平台，但主要在 Linux 上验证：
 
-- **macOS**：启动 Docker Desktop 后 `cargo run` 即可，bollard 会自动
-  找到 Docker Desktop 的 socket。
+- **macOS**：启动 Docker Desktop 后 `cargo run` 即可，bollard 会自动找到 Docker Desktop 的 socket。
 - **Windows**：需要 Docker Desktop；在 PowerShell 里 `cargo run --release`。
   Slint 软件渲染器同样可用，无 GPU 依赖。
 
-## 5. 卸载
+## 6. 卸载与配置
 
 ```bash
 sudo dpkg -r docker-panel       # deb 安装
@@ -86,5 +101,10 @@ sudo dpkg -r docker-panel       # deb 安装
 ```
 
 Docker Panel 不常驻后台、不注册系统服务，卸载后只剩一个界面状态文件：
-`~/.config/docker-panel/config.json`（删不删都行，里面只记主题 / 视图 /
-筛选 / 排序 / 搜索词）。
+
+```
+~/.config/docker-panel/config.json
+```
+
+（尊重 `XDG_CONFIG_HOME`）。里面只记主题 / 视图 / 筛选 / 排序 / 搜索词 /
+日志跟随 / 台账收起分组，删不删都行。

@@ -9,4 +9,5 @@
 ----
 
 [GitHub 仓库](https://github.com/pengtang1024/docker-panel) ·
+[更新日志](https://github.com/pengtang1024/docker-panel/blob/develop/CHANGELOG.md) ·
 [问题反馈](https://github.com/pengtang1024/docker-panel/issues)
