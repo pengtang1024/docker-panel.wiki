@@ -1,7 +1,7 @@
 # 架构设计
 
 Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架构**。
-本文描述当前代码状态（v0.4.2），与仓库中的 `docs/architecture.md` 保持一致；
+本文描述当前代码状态（v0.6.0），与仓库中的 `docs/architecture.md` 保持一致；
 更细的线程 / 交互 / Docker 坑条分别见仓库 `docs/arch/` 下的主题文档。
 
 ## 1. 技术栈（精确版本）
@@ -17,6 +17,7 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 | futures-util | **0.3** | 提供 `StreamExt`（`.next().await`） |
 | serde_json | **1.x** | bollard 内部序列化 |
 | anyhow | **1.x** | 错误上下文 |
+| sha2 | **0.10** | 自动更新包 SHA-256 校验；HTTP 走系统 `curl`，不引入 TLS crate |
 | arboard | **3.x** | 剪贴板；Wayland 走 data-control 协议，无需外部 `wl-copy` |
 | 渲染 | — | 纯软件渲染器，无 Vulkan / GL / WGPU 依赖，deb 包不依赖 `libgl1` |
 | 构建优化 | — | `opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip |
@@ -103,10 +104,21 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 | `ImageDetail(Result<ImageDetail>)` | `inspect_image` | 替换镜像抽屉 |
 | `ImageLayers(Vec<(String, usize)>)` | 层数回填 | 更新镜像层数缓存 |
 | `VolumeSizes(HashMap<String, u64>)` | 30s `/system/df` | 更新卷大小列 |
+| `UpdateCheckDone(bool, bool, Result<UpdateInfo, String>)` | 启动 10s 后 / 6h 轮询（24h 节流）/ 手动 | `(manual, auto_installing, result)`；写 `update_info`、顶栏徽标；手动失败写弹窗，启动失败静默 |
+| `UpdateProgress(i32, String)` | 下载 / 安装任务 | 弹窗进度条 + 状态文案（1% 节流） |
+| `UpdateDone(Result<String, String>, bool)` | 安装任务结束 | 成功标记 `update_restart_needed`，顶栏徽标转琥珀色 |
 
 所有 Docker 结果都走 `tx.send(Msg)`，不直接碰 Slint Model。
 
-## 4. Slint UI 模块（35 个文件）
+### 自动更新任务
+
+`update::spawn_scheduler` 启动 10s 后检查一次，之后每 6h 醒来判断是否满 24h。
+`spawn_check` / `spawn_install` 内的系统 `curl`、`pkexec`、文件 IO 全部放
+`tokio::task::spawn_blocking`；进度按 1% 节流发 `Msg::UpdateProgress`；检查与安装共用
+`AppState.update_busy` 互斥。下载后必须核对 Release `checksums.txt` 的 SHA-256，
+安装前判定 dpkg 管理 / 目录可写 / pkexec 可用；开发构建与非 Linux 只提示不安装。
+
+## 4. Slint UI 模块（38 个文件）
 
 `app.slint` 是唯一组装入口，子文件之间**不互相 import**（保持无环 DAG）。
 
@@ -118,7 +130,7 @@ ui/
 ├── theme.slint              三态主题设计令牌（auto / light / dark）
 ├── material-theme.slint     Theme.* → MaterialScheme（M3 组件跟随应用主题）
 ├── models.slint             行 / 详情 / 日志 / 概览带结构体
-├── top-bar.slint            顶栏：连接状态 + 搜索 + 主题 / 刷新 / 清理 / 拉取
+├── top-bar.slint            顶栏：连接状态 + 搜索 + 主题 / 刷新 / 清理 / 更新 / 拉取
 ├── sub-bar.slint            筛选 chips + 排序菜单 + 多选 + 四视图 tabs
 ├── list-area.slint          列表宿主：容器台账 / 三个表格列表 / 空态 / 骨架屏
 ├── ledger.slint             台账：列宽计算 + 表头 + 虚拟化混合行
@@ -137,6 +149,8 @@ ui/
 ├── drawer-detail-row.slint  详情 / 环境行（kv / 代码盒 / 挂载）
 ├── drawer-log-row.slint     日志行 delegate（虚拟化）
 ├── dialogs.slint            PullDialog + CleanupDialog（继承 DialogShell）
+├── update-dialog.slint      自动更新弹窗：版本对比 / 说明 / 进度 / 开关 / 安装与重启
+├── update-state.slint       自动更新 UI 状态 global（顶栏 / 弹窗 / Rust 共享）
 ├── menu-layers.slint        排序菜单 + 行「···」菜单浮层
 └── components-*.slint       原子组件库（其余 9 个）：interact / nav / form / chip / align /
                              state / empty / feedback / dialog
@@ -181,6 +195,7 @@ src/
 ├── consumer.rs             consumer 线程 + 3s 刷新 interval + 120ms 节流
 ├── bootstrap.rs            6s stats / 30s 卷占用 / 首屏加载 / 主题监听
 ├── models.rs               Msg / ContainerInfo / ImageInfo / ContainerDetail / ResourceSort 等
+│   └── update.rs           自动更新类型：UpdateInfo / InstallPlan / UnsupportedReason
 ├── batch.rs                容器多选状态
 ├── ui_state.rs             AppState + 刷新去重 / 超时 + 日志流状态 + cleanup_counts + persist
 │   ├── log_sync.rs         日志窗口裁剪 + UI 行模型同步账（Append / Reset）
@@ -189,6 +204,7 @@ src/
 ├── log_status.rs           三条日志流状态文案的唯一定义处
 ├── render.rs               CachedModel 差量同步 + 日志行 Append / Reset
 ├── ui_update.rs            DrainResult + 有上限 drain + Msg 聚合
+│   └── update.rs           自动更新消息 → AppState / DrainResult
 ├── ui_apply.rs             抽屉 / 列表灌入 + 日志清理 + 状态栏 toast
 ├── detail_fmt/             抽屉格式化：mod / container / image / netvol
 ├── ui_rows/                行构建：containers / ledger / compose_tree / group_totals /
@@ -200,6 +216,13 @@ src/
 ├── callbacks_netvol.rs     网络 / 卷选中 / 删除回调
 ├── callbacks_compose.rs    内联树展开 / 收起（compose_collapsed 唯一写入方）
 ├── callbacks_sort.rs       三个资源列表的表头排序（各自独立 + 持久化）
+├── callbacks_update.rs     自动更新：检查 / 安装 / 下载页 / 重启 / 两个开关
+├── update/                 自动更新运行时
+│   ├── mod.rs              调度 + 任务编排 + UI 快照
+│   ├── github.rs           GitHub Releases API（系统 curl + JSON）
+│   ├── version.rs          版本比较 / 资产选择 / checksums（纯逻辑 + 单测）
+│   ├── install.rs          环境探测 / deb（pkexec）与裸二进制替换
+│   └── install/download.rs 缓存目录 / curl 下载 / SHA-256
 └── docker/
     ├── mod.rs              connect() + with_timeout(10s) + 重导出
     ├── containers.rs       list / start / stop / restart / remove
