@@ -38,6 +38,15 @@ sudo usermod -aG docker $USER
 
 验证：新开一个终端执行 `docker ps` 不再需要 sudo 即可。
 
+### 应用内自动更新
+
+deb 安装的版本可直接在应用内更新：顶栏「盒子」图标 → 检查更新 → 立即更新，
+授权 `pkexec` 后会调用 `dpkg -i` 安装新包；裸二进制版本则在安装目录可写时自替换。
+
+- 需要系统 `curl`（Linux / macOS / Windows 10+ 自带）
+- deb 自动安装需要 `pkexec`（polkit 授权框）；无 polkit 的环境请手动下载 deb
+- 更新包只做 SHA-256 校验，没有代码签名
+
 ## 3. 从源码构建
 
 需要 Rust stable（edition 2021）。Debian / Ubuntu 上先装常见构建依赖（缺什么补什么）：
