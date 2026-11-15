@@ -22,6 +22,7 @@
 - 行为准则：[CODE_OF_CONDUCT（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/CODE_OF_CONDUCT.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/CODE_OF_CONDUCT.md)
 - 配置：[configuration（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md)
 - 排障：[troubleshooting（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md)
+- 路线图：[roadmap（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/roadmap.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/roadmap.md)
 - 翻译：[translations（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/translations.md)
 
 当前版本 **v0.7.14**（2026-11-15）。

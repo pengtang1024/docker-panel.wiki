@@ -89,7 +89,7 @@
 
 ## 6. 文档导航
 
-**这套 Wiki 共六页**，全部用标准 Markdown 相对链接（两站通用）；主仓另有九份文档，按「站位」区分：
+**这套 Wiki 共六页**，全部用标准 Markdown 相对链接（两站通用）；主仓另有十份文档，按「站位」区分：
 
 | Wiki 页 | 内容 |
 |---------|------|
@@ -112,6 +112,7 @@
 | docs/troubleshooting.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md) | 按症状查的排障清单 |
 | docs/translations.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) | gettext 翻译流程与贡献方式 |
 | docs/architecture.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | 架构总纲与模块地图 |
+| docs/roadmap.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/roadmap.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/roadmap.md) | 当前阶段、候选方向（未排期）、明确不做的事 |
 | CHANGELOG.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/CHANGELOG.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/CHANGELOG.md) | 版本变更记录 |
 
 ## 7. 版本演进
