@@ -66,6 +66,7 @@ Wiki 六页（标准 Markdown 相对链接，两站通用）：[首页](Home) ·
 | CONTRIBUTING.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/CONTRIBUTING.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/CONTRIBUTING.md) | 贡献流程、构建与 UI 截图验收 |
 | SECURITY.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/SECURITY.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/SECURITY.md) | 漏洞报告与披露渠道 |
 | SUPPORT.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/SUPPORT.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/SUPPORT.md) | 求助渠道与提问模板 |
+| CODE_OF_CONDUCT.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/CODE_OF_CONDUCT.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/CODE_OF_CONDUCT.md) | 行为准则与执行分级 |
 | docs/configuration.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md) | config.json 15 个字段全表、默认值、取值范围、示例 JSON、删除即重置 |
 | docs/troubleshooting.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md) | 按症状查的排障清单 |
 | docs/translations.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) | gettext 翻译流程与贡献方式 |

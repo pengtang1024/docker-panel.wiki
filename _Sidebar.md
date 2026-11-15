@@ -18,6 +18,7 @@
 - 贡献：[CONTRIBUTING（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/CONTRIBUTING.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/CONTRIBUTING.md)
 - 安全：[SECURITY（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/SECURITY.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/SECURITY.md)
 - 支持：[SUPPORT（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/SUPPORT.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/SUPPORT.md)
+- 行为准则：[CODE_OF_CONDUCT（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/CODE_OF_CONDUCT.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/CODE_OF_CONDUCT.md)
 - 配置：[configuration（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md)
 - 排障：[troubleshooting（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/troubleshooting.md)
 - 翻译：[translations（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/translations.md)
