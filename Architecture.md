@@ -1,7 +1,7 @@
 # 架构设计
 
 Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架构**。
-本文描述当前代码状态（**v0.7.13**，2026-11-15），与仓库 `docs/architecture.md`、`docs/arch/threading.md` 保持一致；
+本文描述当前代码状态（**v0.7.14**，2026-11-15），与仓库 `docs/architecture.md`、`docs/arch/threading.md` 保持一致；
 更细的线程 / 交互 / Docker / 更新清单分别见仓库 `docs/arch/` 下的主题文档。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)。
 
 列表即时性由 **Docker `/events` 事件订阅驱动**（`event_watch::spawn`），**没有定时兜底轮询**。

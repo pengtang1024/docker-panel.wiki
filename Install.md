@@ -1,6 +1,6 @@
 # 安装与构建
 
-> 当前版本 **v0.7.13**（2026-11-15）。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)。
+> 当前版本 **v0.7.14**（2026-11-15）。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)。
 
 ## 1. 前提：Docker 已运行
 
@@ -26,7 +26,7 @@ sudo dpkg -i docker-panel_<版本>_amd64.deb
 
 安装后应用菜单里会出现 **Docker Panel**，点击启动。
 
-> `<版本>` 请替换成实际版本号（如 `0.7.13`）。**0.4.3 之前的版本（含 0.4.2 及更早）因第三方许可文件与 Slint 署名缺失，Release 与 tag 已全部下架，不再提供下载**；历史变更记录仍保留在 CHANGELOG 中。
+> `<版本>` 请替换成实际版本号（如 `0.7.14`）。**0.4.3 之前的版本（含 0.4.2 及更早）因第三方许可文件与 Slint 署名缺失，Release 与 tag 已全部下架，不再提供下载**；历史变更记录仍保留在 CHANGELOG 中。
 
 > 使用 Slint 纯软件渲染器，deb 包**不需要 `libgl1`**、Vulkan 或 OpenGL 等 GPU 依赖；运行时只读取系统字体（fontconfig）。
 

@@ -1,6 +1,6 @@
 # 使用指南
 
-> 当前版本 **v0.7.13**。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)。
+> 当前版本 **v0.7.14**。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)。
 
 Docker Panel 的界面分为五块：
 
