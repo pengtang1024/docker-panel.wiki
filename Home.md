@@ -11,9 +11,9 @@ Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依�
 
 | 容器台账（内联 Compose 树） | 镜像表格列表 |
 |:---:|:---:|
-| ![容器台账](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/ledger-expanded.png) | ![镜像列表](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/images.png) |
+| ![容器台账](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/ledger-expanded.png) | ![镜像列表](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/images.png) |
 | **右侧抽屉（详情 / 日志 / 环境）** | **清理弹窗** |
-| ![右侧抽屉](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/drawer.png) | ![清理弹窗](https://raw.githubusercontent.com/pengtang1024/docker-panel/develop/assets/screenshots/cleanup.png) |
+| ![右侧抽屉](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/drawer.png) | ![清理弹窗](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/cleanup.png) |
 
 > 截图来自 Linux + Wayland + 深色主题，统一用 `agkit shot --app docker-panel` 抓取窗口（Wayland 下 scrot / gnome-screenshot / maim 全黑屏，UI 验收一律不走它们）。
 
