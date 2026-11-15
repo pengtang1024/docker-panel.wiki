@@ -50,7 +50,7 @@
 
 | 容器台账（内联 Compose 树） | 镜像表格列表 |
 |:---:|:---:|
-| ![容器台账](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/ledger-expanded.png) | ![镜像列表](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/images.png) |
+| ![容器台账](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/ledger.png) | ![镜像列表](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/images.png) |
 | **右侧抽屉（详情 / 日志 / 环境）** | **清理弹窗** |
 | ![右侧抽屉](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/drawer.png) | ![清理弹窗](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/cleanup.png) |
 
