@@ -1,13 +1,52 @@
 # Docker Panel Wiki
 
-**Docker Panel** 是一款极简 Docker Engine 桌面管理面板：Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依赖、零 Electron / Node 运行时，不常驻后台、不注册系统服务、不上传数据。
+> **一句话**：给第一次接触 Docker Panel 的人看的入口页——先判断它是否适合你，再决定该读安装、使用还是排障。
 
-- 仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)
-- Wiki 入口：[GitHub Wiki](https://github.com/pengtang1024/docker-panel/wiki) · [Gitee Wiki](https://gitee.com/pengtang1024/docker-panel/wikis)
-- 许可证：自有代码 MIT（Slint 采用 Royalty-free 2.0 许可分支）
-- 当前版本：**v0.7.14**（2026-11-15）；两站 Wiki 同一份内容，与仓库 develop 分支同步
+**仓库**：[GitHub](https://github.com/pengtang1024/docker-panel)｜[Gitee](https://gitee.com/pengtang1024/docker-panel)　**Wiki**：[GitHub Wiki](https://github.com/pengtang1024/docker-panel/wiki)｜[Gitee Wiki](https://gitee.com/pengtang1024/docker-panel/wikis)
 
-## 界面预览
+**相关页面**：[安装与构建](Install)｜[使用指南](Usage)｜[架构设计](Architecture)｜[常见问题](FAQ)｜[侧栏导航](_Sidebar)
+
+> [!NOTE]
+> 两站 Wiki 是同一份内容，与仓库 `develop` 分支同步；当前版本 **v0.7.14**（2026-11-15）。本页只做定位与导航，具体步骤在各专页。
+
+**按目的选入口**：
+
+| 你的目的 | 直接读 | 这一页给你什么 |
+|----------|--------|----------------|
+| 先把它装起来 | [安装与构建](Install) | 平台范围、deb 安装与校验、源码构建、卸载 |
+| 已装好，想知道每个按钮 | [使用指南](Usage) | 快捷键、台账、多选、抽屉、更新、命令行参数 |
+| 已经出问题了 | [常见问题](FAQ) | 按症状查：连不上 Docker、中文方块、更新失败、误删 |
+| 想改代码 / 看实现 | [架构设计](Architecture) | 三线程模型、模块地图、关键设计取舍 |
+
+## 1. 这是什么
+
+**给「只想看看容器状态、启停一下、翻翻日志」的人用的 Docker 面板**：启动即用，不装 Electron 运行时，不要求 GPU 驱动。
+
+| 维度 | 事实 |
+|------|------|
+| 技术形态 | Rust 单二进制 + Slint 原生 GUI + 纯软件渲染器 |
+| 运行开销 | 零 GPU 依赖、零 Electron / Node 运行时；不常驻后台、不注册系统服务、不上传数据 |
+| 官方发行物 | Linux（Debian / Ubuntu）amd64 deb 为唯一官方发行物；源码可移植，但 macOS / Windows 未验证 |
+| 许可 | 自有代码 MIT；Slint 采用 Royalty-free 2.0 许可分支 |
+| 版本节奏 | 当前 v0.7.14，与仓库 `develop` 分支同步 |
+
+## 2. 快速开始
+
+**结论：`下载 deb → sha256sum -c → dpkg -i → 菜单启动`，四步即可用。** 完整前提与校验细节见 [安装与构建](Install)。
+
+1. 确认 Docker 已在运行、当前用户能访问 `/var/run/docker.sock`（`docker ps` 不需要 sudo）→ [安装与构建](Install) §2
+2. 到 [GitHub Releases](https://github.com/pengtang1024/docker-panel/releases) 或 [Gitee Releases](https://gitee.com/pengtang1024/docker-panel/releases) 下载 `docker-panel_<版本>_amd64.deb` 与同目录的 `checksums.txt` → [安装与构建](Install) §3
+3. 校验完整性：`sha256sum -c checksums.txt`，两条都回 `OK` 再安装 → [安装与构建](Install) §3
+4. 安装：`sudo dpkg -i docker-panel_<版本>_amd64.deb` → [安装与构建](Install) §3
+5. 从应用菜单启动 **Docker Panel**，默认进入容器台账；交互与快捷键见 [使用指南](Usage)
+6. 顶栏若显示 **○ 未连接**：`sudo usermod -aG docker $USER` 后**重新登录**，再验证 `docker ps` 是否免 sudo → [安装与构建](Install) §3.3 / [常见问题](FAQ)
+
+> [!TIP]
+> 下载慢可换站点：[GitHub Releases](https://github.com/pengtang1024/docker-panel/releases) 与 [Gitee Releases](https://gitee.com/pengtang1024/docker-panel/releases) 的资产名一致（含 `checksums.txt`），校验命令不变。
+
+## 3. 界面预览
+
+**四张图对应四个主要界面**：容器台账、镜像列表、右侧抽屉、清理弹窗——找界面先看这一节。
 
 | 容器台账（内联 Compose 树） | 镜像表格列表 |
 |:---:|:---:|
@@ -15,9 +54,11 @@
 | **右侧抽屉（详情 / 日志 / 环境）** | **清理弹窗** |
 | ![右侧抽屉](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/drawer.png) | ![清理弹窗](https://cdn.jsdelivr.net/gh/pengtang1024/docker-panel@develop/assets/screenshots/cleanup.png) |
 
-> 图片统一走 jsDelivr GH CDN，Wiki 仓库不放二进制；截图为 Linux + Wayland + 深色主题，由 `agkit shot --app docker-panel` 按 xdg app_id 定位窗口抓取。**图片未加载时的文字兜底**：左上为容器台账（概览带 4 计数 + CPU TOP4 → 表头 → 30px 密集行 + 内联 Compose 分组带）、右上为镜像表格列表、左下为右侧抽屉的详情 / 日志 / 环境 Tab、右下为 Cleanup 四选项弹窗；仅凭文字即可定位要找的界面。
+<sub>图片统一走 jsDelivr GH CDN，Wiki 仓库不放二进制；截图为 Linux + Wayland + 深色主题，由 `agkit shot --app docker-panel` 按 xdg app_id 定位窗口抓取。<br>图片未加载时的文字兜底：左上=容器台账（概览带 4 计数 + CPU TOP4 → 表头 → 30px 密集行 + 内联 Compose 分组带）、右上=镜像表格列表、左下=右侧抽屉的详情 / 日志 / 环境 Tab、右下=Cleanup 四选项弹窗；仅凭文字即可定位要找的界面。</sub>
 
-## 它能做什么
+## 4. 它能做什么
+
+**八项能力覆盖日常管理全流程**：看、起点、翻日志、批量操作，以及更新与主题。
 
 | 能力 | 要点 |
 |------|------|
@@ -31,33 +72,33 @@
 | 单实例与过期可见化 | Unix socket 互斥 + 陈旧锁自愈，第二个实例非零退出；stats 连续 3 轮（≈18s）/ 磁盘连续 2 轮（≈60s）无样本才在顶栏亮琥珀色小圆点，只在跃迁时上报、不弹窗 |
 | 主题 / 语言 / 配置 | 浅色 / 深色 / 跟随系统三态主题，Material 3 色板跟随应用主题；中英双语跟随系统 locale（zh* → zh_CN）；界面状态持久化到 `$XDG_CONFIG_HOME/docker-panel/config.json`（15 个字段） |
 
-**工程化改进（v0.7.x）**：把状态、消息聚合与行构建按职责拆到独立模块，统一单文件 ≤ 300 行、Slint 子文件不互相 import；用声明宏与位掩码收敛重复判定、用单例共享 Docker 连接池。内部术语（AppState 拆分、`DrainResult` 位掩码、`SortCodec`、`StaleTracker`）不在此展开，详见 [架构设计](Architecture)。
+**工程化（v0.7.x）**：状态、消息聚合与行构建按职责拆到独立模块，统一单文件 ≤ 300 行、Slint 子文件不互相 import；用声明宏与位掩码收敛重复判定、用单例共享 Docker 连接池。内部术语（AppState 拆分、`DrainResult` 位掩码、`SortCodec`、`StaleTracker`）不在此展开，详见 [架构设计](Architecture)。
 
-**从 v0.1.x 回归 / 移除**：egui 版功能在 v0.2.0 重写时移除，Compose 分组、多选批量、行尾菜单、实时指标均已回归（形态分别改为台账内联树 / 勾选框 /「···」按钮 / 微条）；折线图、列宽拖拽、独立日志窗口未回归。逐版本对照见下方「版本演进」表与 [架构设计](Architecture)。
+## 5. 当前限制
 
-## 当前限制
+**动手前先看这一节**：下面六条是已知边界，不是缺陷清单，多数有明确替代路径。完整说明见 [常见问题](FAQ)。
 
-- 无 Docker Compose 导入 / 导出、无定时清理；镜像 / 网络 / 卷不支持多选批量，网络 / 卷无行内删除入口
-- 镜像行的 ▶（Run）按钮只回显提示，尚未接入真正的 `docker run`
-- 断流窗口日志会补回，但仅 `json-file` 驱动生效且单次最多 2000 行；日志窗口最多保留 2000 行（超出分块裁剪保留 1000）
-- 容器停止后不自动重连日志流；`DOCKER_HOST` 仅识别 `unix://` 路径，不支持 tcp / ssh 远程连接
-- 自动更新仅 Linux 的 deb / 裸二进制；更新包无代码签名（只有 HTTPS + `checksums.txt`）；deb 自动安装需要桌面 polkit 授权代理
-- 单实例窗口前置为尽力而为（GNOME Wayland 下通常不会自动到前台）
+| 已知限制 | 边界与替代路径 |
+|----------|----------------|
+| 无 Docker Compose 导入 / 导出、无定时清理 | 镜像 / 网络 / 卷不支持多选批量，网络 / 卷无行内删除入口 |
+| 镜像行 ▶（Run）按钮只回显提示 | 尚未接入真正的 `docker run`，不会创建并启动容器 |
+| 断流窗口日志会补回，但仅 `json-file` 驱动生效 | 单次最多 2000 行；日志窗口最多保留 2000 行（超出分块裁剪保留 1000） |
+| 容器停止后不自动重连日志流 | 需重新切到日志 Tab；`DOCKER_HOST` 仅识别 `unix://` 路径，不支持 tcp / ssh 远程连接 |
+| 自动更新仅 Linux 的 deb / 裸二进制 | 更新包无代码签名（只有 HTTPS + `checksums.txt`）；deb 自动安装需要桌面 polkit 授权代理 |
+| 单实例窗口前置为尽力而为 | GNOME Wayland 下通常不会自动到前台，需从面板坞 / 任务栏切换 |
 
-完整说明见 [常见问题](FAQ)。
+## 6. 文档导航
 
-## 快速开始
+**这套 Wiki 共六页**，全部用标准 Markdown 相对链接（两站通用）；主仓另有九份文档，按「站位」区分：
 
-1. 确认 Docker 已在运行、当前用户能访问 `/var/run/docker.sock`（`docker ps` 不需要 sudo）→ [安装与构建](Install) §1
-2. 到 [GitHub Releases](https://github.com/pengtang1024/docker-panel/releases) 或 [Gitee Releases](https://gitee.com/pengtang1024/docker-panel/releases) 下载 `docker-panel_<版本>_amd64.deb` 与同目录的 `checksums.txt` → [安装与构建](Install) §2
-3. 校验完整性：`sha256sum -c checksums.txt`，两条都回 `OK` 再安装 → [安装与构建](Install) §2
-4. 安装：`sudo dpkg -i docker-panel_<版本>_amd64.deb` → [安装与构建](Install) §2
-5. 从应用菜单启动 **Docker Panel**，默认进入容器台账；交互与快捷键见 [使用指南](Usage)
-6. 顶栏若显示 **○ 未连接**：`sudo usermod -aG docker $USER` 后**重新登录**，再验证 `docker ps` 是否免 sudo → [安装与构建](Install) §2 / [常见问题](FAQ)
-
-## 文档导航
-
-Wiki 六页（标准 Markdown 相对链接，两站通用）：[首页](Home) · [安装与构建](Install) · [使用指南](Usage) · [架构设计](Architecture) · [常见问题](FAQ) · [侧栏](_Sidebar)。
+| Wiki 页 | 内容 |
+|---------|------|
+| [首页](Home) | 本页：定位、快速开始、能力与限制 |
+| [安装与构建](Install) | 平台范围、deb 安装与校验、源码构建、卸载、单实例 |
+| [使用指南](Usage) | 快捷键、台账、多选、抽屉、弹窗、设置、命令行、更新 |
+| [架构设计](Architecture) | 三线程模型、模块地图、行构建与列宽契约 |
+| [常见问题](FAQ) | 按症状查的排障清单 |
+| [侧栏导航](_Sidebar) | Wiki 原生导航与主仓文档入口 |
 
 主仓文档（每份都给 GitHub + Gitee 的 develop 分支 blob 地址）：
 
@@ -73,10 +114,16 @@ Wiki 六页（标准 Markdown 相对链接，两站通用）：[首页](Home) ·
 | docs/architecture.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | 架构总纲与模块地图 |
 | CHANGELOG.md | [GitHub](https://github.com/pengtang1024/docker-panel/blob/develop/CHANGELOG.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/CHANGELOG.md) | 版本变更记录 |
 
-## 版本演进
+## 7. 版本演进
 
-> 版本号格式与仓库 CHANGELOG / tag 一致（不带 `v` 前缀）。
-> 0.4.3 之前（含 0.4.2 及更早）的版本因第三方许可文件与 Slint 署名缺失，Release 与 tag 已下架，历史记录保留但不再提供下载。
+**当前线是 0.7.x**：0.2.0 从 egui 完全重写为 Slint + 纯软件渲染器，0.4.0 收敛为四视图统一列表，0.6.0 起加入应用内自动更新。逐版本细节收起在下面，需要时再展开。
+
+- 版本号格式与仓库 CHANGELOG / tag 一致（不带 `v` 前缀）。
+- 0.4.3 之前（含 0.4.2 及更早）的版本因第三方许可文件与 Slint 署名缺失，Release 与 tag 已下架，历史记录保留但不再提供下载。
+- egui 版功能在 v0.2.0 重写时移除：Compose 分组、多选批量、行尾菜单、实时指标均已回归（形态分别改为台账内联树 / 勾选框 /「···」按钮 / 微条），折线图、列宽拖拽、独立日志窗口未回归。
+
+<details>
+<summary><b>完整版本演进表（0.2.0 → 0.7.14）</b></summary>
 
 | 版本 | 关键变化（按 CHANGELOG 实际条目归纳） |
 |------|----------|
@@ -106,3 +153,11 @@ Wiki 六页（标准 Markdown 相对链接，两站通用）：[首页](Home) ·
 | 0.7.12 | **数据过期可见化**；`DrainResult` 位掩码 + 声明宏单一声明源；dockerd 后起 / 重启后列表自愈（连接建立即补一次全量刷新）；网络 / 卷失败不再静默 |
 | 0.7.13 | **更新发现改静态清单三级回退**（清单只广播版本号、完整性只认 `checksums.txt`、冲突 fail closed）；修打开详情抽屉后磁盘列整列消失 |
 | 0.7.14 | jsDelivr 第二级备源真正可用（发布流水线把 `version.json` 提交到 `master`）；文档与注释统一「事件驱动刷新」口径；README 平台范围收敛为 Linux；Wiki 同步规范扩为 GitHub + Gitee 双站点镜像 |
+
+</details>
+
+---
+
+| ◀ 上一页 | 文档地图 | 下一页 ▶ |
+|----------|----------|----------|
+| — | [文档地图](_Sidebar) | [安装与构建](Install) |

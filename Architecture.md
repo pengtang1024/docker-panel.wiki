@@ -1,21 +1,45 @@
 # 架构设计
 
+> **一句话**：给要改代码或排障的人看的「一次 UI 刷新到底经过哪几个线程」——读完能判断问题落在主线程、consumer 还是 tokio runtime。
+
+**相关页面**：[使用指南](Usage) · [安装与构建](Install) · [常见问题](FAQ) · [首页](Home)
+
+> [!NOTE]
 > 本页与仓库 develop 分支同步，版本声明见 [首页](Home)。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)；Wiki 入口：[GitHub Wiki](https://github.com/pengtang1024/docker-panel/wiki) · [Gitee Wiki](https://gitee.com/pengtang1024/docker-panel/wikis)。
 
-Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架构**。列表即时性由 **Docker `/events` 事件订阅驱动**（`event_watch::spawn`），**没有定时兜底轮询**。本文描述代码现状；内部细节以下钻表里的权威源为准。
+Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架构**。列表即时性由 **Docker `/events` 事件订阅驱动**（`event_watch::spawn`），**没有定时兜底轮询**。本页描述代码现状；内部细节以 §1 下钻表里的权威源为准。
 
-### 下钻到权威源（in-tree 文档，两站 blob 直链）
+## 目录
 
-| 主题 | GitHub | Gitee |
-|------|--------|-------|
-| 架构总纲 / 模块地图 | [architecture.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) |
-| 线程 / 消息 / 回调 | [threading.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) |
-| Slint 交互 | [ui-interaction.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/ui-interaction.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/ui-interaction.md) |
-| 列表布局 / 列宽契约 | [list-layout.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/list-layout.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/list-layout.md) |
-| Docker / bollard 坑 | [docker-bollard.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/docker-bollard.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/docker-bollard.md) |
-| 更新清单与 CDN 分发 | [update-manifest.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/update-manifest.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/update-manifest.md) |
+| # | 章节 | 你会在这里找到 |
+|:--:|------|----------------|
+| 1 | [权威源索引（in-tree 文档）](#1-权威源索引in-tree-文档) | 线程 / UI / 列表 / bollard / 更新清单的权威源 |
+| 2 | [技术栈](#2-技术栈精确版本) | 精确版本与版本特有的 API 约束 |
+| 3 | [线程模型](#3-线程模型三线程事件驱动) | 三线程各自职责与消息走向 |
+| 4 | [事件驱动](#4-事件驱动列表即时性的唯一来源) | 列表即时性的唯一来源与断流退避 |
+| 5 | [consumer 两阶段泵](#5-consumer-两阶段泵--状态写入纪律) | 锁内 drain / 锁外 invoke 的铁律 |
+| 6 | [AppState 拆分](#6-appstate-按职责拆分) | 状态子模块与关键结构 |
+| 7 | [消息流](#7-消息流msg-变体) | `Msg` 各变体的触发源与 UI 行为 |
+| 8 | [自动更新](#8-自动更新静态清单三级回退) | 静态清单三级回退与 fail closed |
+| 9 | [日志架构](#9-日志架构) | 断流补齐、洪峰抽样、四态提示 |
+| 10 | [Slint UI 分层](#10-slint-ui-分层与依赖方向摘要) | 依赖方向与关键列宽约束 |
+| 11 | [Rust 模块分层](#11-rust-模块分层与依赖方向摘要) | 四层依赖方向与线程纪律 |
+| 12 | [设计取舍](#12-设计取舍为什么这样设计) | 「为什么这样设计」的决定与理由 |
+| 13 | [数据流](#13-数据流双向fenced-text) | 正向 / 反向两条链路的 ASCII 图 |
+| 14 | [Docker 接入约定](#14-docker-接入约定) | 连接、超时、bollard 0.21 坑条 |
 
-## 1. 技术栈（精确版本）
+## 1. 权威源索引（in-tree 文档）
+
+| 主题 | 权威源（GitHub） | 镜像（Gitee） |
+|------|------------------|----------------|
+| 架构总纲 / 模块地图 | [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) |
+| 线程 / 消息 / 回调 | [线程模型](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) |
+| Slint 交互 | [ui-interaction.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/ui-interaction.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/ui-interaction.md) |
+| 列表布局 / 列宽契约 | [list-layout.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/list-layout.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/list-layout.md) |
+| Docker / bollard 坑 | [docker-bollard.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/docker-bollard.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/docker-bollard.md) |
+| 更新清单与 CDN 分发 | [update-manifest.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/update-manifest.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/update-manifest.md) |
+
+## 2. 技术栈（精确版本）
 
 | 组件 | 精确版本 | Feature / 备注 |
 |------|----------|----------------|
@@ -33,21 +57,24 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 | 渲染 | — | 纯软件渲染器，无 Vulkan / GL / WGPU 依赖，deb 包不依赖 `libgl1` |
 | 构建优化 | — | `opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip（二进制约 13MB） |
 
-## 2. 线程模型（三线程，事件驱动）
+## 3. 线程模型（三线程，事件驱动）
 
 ```text
-主线程 (ui.run() 阻塞)          consumer 线程                  tokio runtime (多线程)
-┌──────────────────────┐       ┌────────────────────────┐       ┌──────────────────────┐
-│ UI 回调（搜索/排序/    │       │ recv_timeout(≤100ms) 循环 │       │ docker /events 订阅   │
-│  操作/快捷键）──lock─▶│ 分批 drain（≤2048 条/批） │       │ 6s stats interval    │
-│ 窗口关闭 → shutdown   │ pending.merge 聚合        │       │ 30s /system/df       │
-│   flag                │ 120ms/250ms 节流 apply   │◀──────│ 主题监听              │
-│                        │ 只重建变化区域 → drop lock│       │ bollard API 调用      │
-│                        │ invoke_from_event_loop    │       │ tx.send(Msg)         │
-│                        │   render 缓存 + apply_drawer│     │ follow_logs 流       │
-└──────────────────────┘       └────────────────────────┘       └──────────────────────┘
-     Mutex<AppState>                 mpsc::Receiver<Msg>          spawn(async { ... })
-   + shutdown: AtomicBool           （consumer 独占，不进 Mutex）
+① 数据来源（tokio runtime，多线程）
+   docker /events 订阅 · 6s stats · 30s /system/df
+   主题监听 · bollard API 调用 · follow_logs 流
+        │ 所有结果统一 tx.send(Msg)，不直接碰 Slint Model
+        ▼
+② 汇聚（consumer 线程，独占 mpsc::Receiver<Msg>，不进 Mutex）
+   recv_timeout(≤100ms) 循环 → 分批 drain（≤2048 条/批）
+   pending.merge 聚合 → 120ms / 250ms 节流 apply
+   只重建变化区域 → drop lock
+        │ 锁外 invoke_from_event_loop，闭包只读 clone 的参数
+        ▼
+③ 渲染（主线程，ui.run() 阻塞）
+   UI 回调：搜索 / 排序 / 操作 / 快捷键 → 回调里 tx.send(Msg)
+   窗口关闭 → shutdown = true → consumer ≤100ms break
+   Mutex<AppState> 由两侧共享，锁内绝不做慢操作
 ```
 
 ### 定时任务只剩三项（tokio interval，不是 Slint Timer）
@@ -62,22 +89,25 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 
 **列表刷新没有任何定时任务**：它是 `event_watch::spawn` 常驻订阅 Docker `/events` 的结果。
 
-## 3. 事件驱动：列表即时性的唯一来源
+## 4. 事件驱动：列表即时性的唯一来源
 
 `event_watch::spawn` 常驻消费 Docker `/events`（只筛 `container` / `image` / `network` / `volume`）：
 
-- **噪声黑名单**：只忽略 `health_status` / `exec_*` / `attach` / `detach`；未知动作宁可多刷一次也不漏刷（不用白名单）
-- **400ms 合并窗口**：突发启停 / compose up 只触发一次 `refresh()`
-- **断流退避重连**：1s → 2s → 4s → 8s → 16s → 30s（封顶），永不放弃；断流会 `eprintln!("[events] stream error")` 直接现形
-- **连接建立即补一次全量刷新**：建流前先 `ping` 判定连接，`ConnState` 只在 `connected: false → true` 跃迁时刷新（首次连接成功 / 断流后重连成功 / 连续失败后成功三条路径各一次），连续失败期间不重复刷新。断流窗口内的事件永久丢失，dockerd 后起时列表必须自己恢复，不需要用户手动刷新
-- **refresh() in-flight 去重**：刷新期间来的请求只置 `refresh_dirty`，本轮结束补跑一次（不丢事件触发的刷新），不会在慢 Docker 下叠加 4 个 list 请求
-- **操作消息不再自带刷新**：容器启停 / 重启 / 删除、镜像删除 / 拉取、网络 / 卷增删都实测有 `/events`（`container/start|stop|kill|die|destroy`、`network/connect|disconnect|create|destroy`、`volume/create|destroy`、`image/tag|untag|pull`）；`ActionDone` / `PullDone` 只写状态文本，由事件统一刷一轮；只有 prune（`CleanupDone`）保留 `refresh_now` 兜底
+| 机制 | 行为 |
+|------|------|
+| 噪声黑名单 | 只忽略 `health_status` / `exec_*` / `attach` / `detach`；未知动作宁可多刷一次也不漏刷（不用白名单） |
+| 400ms 合并窗口 | 突发启停 / compose up 只触发一次 `refresh()` |
+| 断流退避重连 | 1s → 2s → 4s → 8s → 16s → 30s（封顶），永不放弃；断流会 `eprintln!("[events] stream error")` 直接现形 |
+| 连接建立补全量刷新 | 建流前先 `ping` 判定连接，`ConnState` 只在 `connected: false → true` 跃迁时刷新（首次连接成功 / 断流后重连成功 / 连续失败后成功三条路径各一次），连续失败期间不重复刷新；断流窗口内的事件永久丢失，dockerd 后起时列表必须自己恢复 |
+| refresh() in-flight 去重 | 刷新期间来的请求只置 `refresh_dirty`，本轮结束补跑一次（不丢事件触发的刷新），不会在慢 Docker 下叠加 4 个 list 请求 |
+
+**操作消息不自带刷新**：容器启停 / 重启 / 删除、镜像删除 / 拉取、网络 / 卷增删都实测有 `/events`（`container/start|stop|kill|die|destroy`、`network/connect|disconnect|create|destroy`、`volume/create|destroy`、`image/tag|untag|pull`）；`ActionDone` / `PullDone` 只写状态文本；只有 prune（`CleanupDone`）保留 `refresh_now` 兜底。
 
 ### 明确不设定时兜底轮询（及其理由）
 
 **禁止**再加「定时兜底轮询」：曾用 3s（一轮 = 2 × `/containers/json` + `/images/json` + `/networks` + `/volumes`，`size=1` 容器列表 ≈70ms + 镜像列表 ≈96ms，**每分钟白烧 dockerd ≈3.3s CPU**），15s 兜底也一并删除。兜底只会把「`/events` 漏刷 / 过滤写错 / 代理不支持长连接」这类**真 bug** 表现成「最多慢 N 秒」，把根因藏起来；现在断流直接报错现形，空闲时零请求（实测空闲稳态 CPU 60s 0.21% / 240s 0.12%）。
 
-## 4. consumer 两阶段泵 + 状态写入纪律
+## 5. consumer 两阶段泵 + 状态写入纪律
 
 - **Receiver 不进 Mutex**：`mpsc::Receiver<Msg>` 由 consumer 线程独占所有权，不放进 `AppState`，`recv_timeout(≤100ms)` 永不阻塞主线程拿 state 锁
 - **两阶段铁律**：① 锁内分批 drain（单批 `MAX_DRAIN_BATCH = 2048`）、`pending.merge` 聚合成 `DrainResult`、只 build 真正变化的区域 → drop 锁；② 锁外 `invoke_from_event_loop` 写 Slint Model，闭包绝不碰 `Mutex<AppState>`
@@ -87,7 +117,7 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 - **状态单一写入方**：`sort_field` / `sort_desc` / `filter` / `view` 等由 UI 回调独占写入；consumer 只刷数据、不回写。`rows_epoch`（per-list 位掩码）防「锁内建行、锁外应用期间条件被改」的竞态
 - **优雅退出**：窗口关闭 → `shutdown = true` → consumer ≤100ms break → join；主题监控线程 200ms 内退出；退出前配置落盘
 
-## 5. AppState 按职责拆分
+## 6. AppState 按职责拆分
 
 AppState 拆成一组子模块，避免单文件超 300 行：
 
@@ -107,7 +137,7 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 - **Docker 客户端 OnceLock 单例**（`docker/mod.rs`）：`Docker` 实为 `Arc<Transport>`，`connect()` 进程级单例 + 廉价 clone 共享连接池；新增调用点一律 `crate::docker::connect()`，禁止调用点自建
 - **`StaleTracker`**（`src/stale.rs`）：stats 连续 `STATS_STALE_ROUNDS = 3`（≈18s）、`/system/df` 连续 `DISK_STALE_ROUNDS = 2`（≈60s）无样本才判过期，恢复一轮即清零，只在跃迁时发一次 `StatsStale` / `DiskStale`
 
-## 6. 消息流（Msg 变体）
+## 7. 消息流（Msg 变体）
 
 | 变体 | 触发源 | UI 行为 |
 |------|--------|---------|
@@ -132,7 +162,7 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 
 所有 Docker 结果都走 `tx.send(Msg)`，不直接碰 Slint Model。容器 / 镜像 / 网络 / 卷四类列表的刷新来源是 `/events`、手动刷新（Ctrl+R / 刷新按钮 / 首屏加载）、操作完成（仅 prune 保留兜底）；不再有周期轮询来源。
 
-## 7. 自动更新：静态清单三级回退
+## 8. 自动更新：静态清单三级回退
 
 `update::spawn_scheduler` 启动 10s 后检查一次，之后每 6h 醒来判断是否满 24h。`spawn_check` / `spawn_install` 内系统 `curl`、`pkexec`、文件 IO 全部放 `tokio::task::spawn_blocking`；检查与安装共用 `update_busy` 互斥；进度按 1% 节流发 `Msg`。
 
@@ -157,7 +187,7 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 
 `src/update/install.rs` 环境探测：dpkg 管理（`dpkg-query` 命中）走 `pkexec dpkg -i`；裸二进制安装目录可写走同目录临时文件 + `rename` 原子替换；开发构建 / 非 Linux / 无匹配资产 / 无 polkit 只提示并打开下载页，不做半途安装。设置页三个开关：启动时检查 / 自动下载并安装 / 安装后自动重启（默认开启，持久化到 `config.json`）。
 
-## 8. 日志架构
+## 9. 日志架构
 
 ### 断流补齐（游标纪律）
 
@@ -182,71 +212,79 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 - 日志流重连退避 1s→2s→4s→8s→10s，连续失败预算 `MAX_RETRY_ATTEMPTS = 8` 耗尽转 30s 低频保活；Idle（180s 无日志）走 KeepAlive 静默重连、不计失败预算；容器存活一律由 `probe_container` 判定
 - 分组合并日志：每个运行中成员一条流、多流共享取消信号与 `stream_epoch`、`follow_targets` 保存 `(id, 前缀)`、`LogStreamEnded` 只在全部流退出后清状态、`clear_log_buffer` 重建全部成员流；单流提示在多流时不发
 
-## 9. Slint UI 分层与依赖方向（摘要）
+## 10. Slint UI 分层与依赖方向（摘要）
 
-`app.slint` 是唯一组装入口；41 个 `.slint` 文件按职责拆成「主题令牌 / 显示态 global / 组装层 / 视图区（台账、表格、抽屉、弹窗）/ 原子组件库」五层，依赖方向**自下而上**：下层只暴露 global 与 struct，上层实例化并注入 callback。子文件之间**不互相 import 组件**（保持无环 DAG），只 import 跨文件 global（`app-actions` / `update-state` / `ui-state` / `ledger-cols`）；delegate 只声明 `callback`，由组装层把 `AppActions` 注入。关键约束：列宽由父级统一计算后显式下发、行与分组带共用同一套列契约、TouchArea 声明在布局之前、排序基线自然升序。完整 41 文件清单、Slint 1.18 已验证限制与坑条见 [architecture.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
+`app.slint` 是唯一组装入口；41 个 `.slint` 文件按职责拆成「主题令牌 / 显示态 global / 组装层 / 视图区（台账、表格、抽屉、弹窗）/ 原子组件库」五层，依赖方向**自下而上**：下层只暴露 global 与 struct，上层实例化并注入 callback。子文件之间**不互相 import 组件**（保持无环 DAG），只 import 跨文件 global（`app-actions` / `update-state` / `ui-state` / `ledger-cols`）；delegate 只声明 `callback`，由组装层把 `AppActions` 注入。关键约束：列宽由父级统一计算后显式下发、行与分组带共用同一套列契约、TouchArea 声明在布局之前、排序基线自然升序。完整 41 文件清单、Slint 1.18 已验证限制与坑条见 [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [Gitee 镜像](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
 
-## 10. Rust 模块分层与依赖方向（摘要）
+## 11. Rust 模块分层与依赖方向（摘要）
 
-`src/` 按「入口（main / cli / single_instance）→ 状态（ui_state 子模块 / models）→ 消息管道（consumer / ui_update / ui_apply / render）→ 领域（docker / follow_runtime / update / ui_rows / callbacks）」四层组织，依赖方向**单向向下**：领域层产出 `Msg`，管道层聚合 / 应用，入口层组装线程与 Slint。所有文件正文（去头部与注释）≤ 300 行，超限按职责拆分；锁内绝不 await / `invoke_from_event_loop` / 长迭代，`PoisonError` 不静默吞，所有 spawn 走 `state.rt`（锁内 clone handle → drop → spawn）。逐文件职责表见 [architecture.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
+`src/` 按「入口（main / cli / single_instance）→ 状态（ui_state 子模块 / models）→ 消息管道（consumer / ui_update / ui_apply / render）→ 领域（docker / follow_runtime / update / ui_rows / callbacks）」四层组织，依赖方向**单向向下**：领域层产出 `Msg`，管道层聚合 / 应用，入口层组装线程与 Slint。所有文件正文（去头部与注释）≤ 300 行，超限按职责拆分；锁内绝不 await / `invoke_from_event_loop` / 长迭代，`PoisonError` 不静默吞，所有 spawn 走 `state.rt`（锁内 clone handle → drop → spawn）。逐文件职责表见 [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [Gitee 镜像](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
 
-## 11. 设计取舍（为什么这样设计）
+## 12. 设计取舍（为什么这样设计）
 
-- **Receiver 独占不进 Mutex**：`rx.recv_timeout()` 在锁外阻塞，永远不占用 `Mutex<AppState>`，因此主线程 UI 回调随时能拿到 state 锁——这是整个三线程模型**不死锁的唯一保证**（threading.md:186）。把 Receiver 放进 Mutex 会在 consumer 等消息时把 UI 线程全卡住。
-- **两阶段铁律**：锁内只做分片 drain（≤2048）+ 构建变化区域，drop lock 后锁外 `invoke_from_event_loop`，闭包只读闭包外 clone 的参数、绝不碰 state。否则 `invoke` 回调再取 state 锁会与 consumer 持锁形成嵌套死锁，或把慢操作留在临界区拖垮响应。
-- **禁止定时兜底轮询**：3s 轮询每分钟白烧 dockerd ≈3.3s CPU，且只会把「`/events` 漏刷 / 过滤写错 / 代理不支持长连接」这些真 bug 藏成「最多慢 N 秒」。现在断流 `eprintln!("[events] stream error")` 直接现形、空闲零请求（threading.md:104-105；见 AGENTS #32 / #34），逼着修根因而不是加缓冲。
-- **动作过滤用黑名单而非白名单**：只忽略 `health_status` / `exec_*` / `attach` / `detach`，未知动作宁可多刷一次也不漏刷。白名单一旦漏列新动作就会静默丢事件，黑名单的失败方向是「多一次无害刷新」。
-- **日志行模型只追加不重建**：能 Append 就只 `extend`，可见行不重排 → 不卡；只有窗口裁剪过前段才 Reset 整表替换。裁剪分块（2000 → 保留 1000）而不是逐行丢最旧行，避免 ListView 每次把可见行标脏重排（旧卡顿主因）。
-- **微条用 docker stats 绝对口径**：CPU = 相对单核百分比 / 100、内存 = 用量 / 上限。若用「视图内最大值归一」，分组带（成员之和）与容器行（个体）量纲不同，父子关系失真、成员条还被压掉一半分辨率；最小可见补偿 `MIN_BAR_RATIO = 0.02` 只在成员层做，保证组条 = 成员条之和。
-- **自动更新清单只当版本号广播**：资产 URL 由版本号派生、完整性只认 Release 的 `checksums.txt`、清单与校验文件冲突 fail closed。CDN 上的清单不可信，绝不能让它绕过 Release 的校验文件指定下载地址（update-manifest.md）。
-- **单文件 ≤ 300 行按职责拆分、Slint 子文件不互相 import**：Rust 侧避免巨型文件承担多职责；Slint 跨文件 global 可见性有兼容坑，子文件互相 import 会形成环并触发 delegate 拿不到 `AppActions` 的问题，改由组装层注入 callback。
+| 决定 | 为什么 |
+|------|--------|
+| Receiver 独占、不进 Mutex | `rx.recv_timeout()` 在锁外阻塞，永远不占用 `Mutex<AppState>`，主线程 UI 回调随时能拿到 state 锁——这是整个三线程模型**不死锁的唯一保证**（threading.md:186）；把 Receiver 放进 Mutex 会在 consumer 等消息时把 UI 线程全卡住 |
+| 两阶段铁律：锁内 drain → 锁外 invoke | 锁内只做分片 drain（≤2048）+ 构建变化区域，drop lock 后锁外 `invoke_from_event_loop`，闭包只读 clone 的参数、绝不碰 state；否则 invoke 回调再取 state 锁会与 consumer 持锁形成嵌套死锁，或把慢操作留在临界区拖垮响应 |
+| 禁止定时兜底轮询 | 3s 轮询每分钟白烧 dockerd ≈3.3s CPU，且只会把「`/events` 漏刷 / 过滤写错 / 代理不支持长连接」这些真 bug 藏成「最多慢 N 秒」；现在断流 `eprintln!("[events] stream error")` 直接现形、空闲零请求（threading.md:104-105；见 AGENTS #32 / #34），逼着修根因而不是加缓冲 |
+| 动作过滤用黑名单而非白名单 | 只忽略 `health_status` / `exec_*` / `attach` / `detach`，未知动作宁可多刷一次也不漏刷；白名单一旦漏列新动作就会静默丢事件，黑名单的失败方向是「多一次无害刷新」 |
+| 日志行模型只追加不重建 | 能 Append 就只 `extend`，可见行不重排 → 不卡；只有窗口裁剪过前段才 Reset 整表替换。裁剪分块（2000 → 保留 1000）而不是逐行丢最旧行，避免 ListView 每次把可见行标脏重排（旧卡顿主因） |
+| 微条用 docker stats 绝对口径 | CPU = 相对单核百分比 / 100、内存 = 用量 / 上限；若用「视图内最大值归一」，分组带（成员之和）与容器行（个体）量纲不同，父子关系失真、成员条还被压掉一半分辨率；最小可见补偿 `MIN_BAR_RATIO = 0.02` 只在成员层做，保证组条 = 成员条之和 |
+| 自动更新清单只当版本号广播 | 资产 URL 由版本号派生、完整性只认 Release 的 `checksums.txt`、清单与校验文件冲突 fail closed；CDN 上的清单不可信，绝不能让它绕过 Release 的校验文件指定下载地址（update-manifest.md） |
+| 单文件 ≤ 300 行、Slint 子文件不互相 import | Rust 侧避免巨型文件承担多职责；Slint 跨文件 global 可见性有兼容坑，子文件互相 import 会形成环并触发 delegate 拿不到 `AppActions` 的问题，改由组装层注入 callback |
 
-## 12. 数据流（双向，fenced text）
+## 13. 数据流（双向，fenced text）
 
 ```text
-正向：用户点按钮 → 结果落到 Slint Model
-  用户在 UI 点按钮 / 快捷键               [ui/app.slint · 组装层]
+正向：用户操作 → Slint Model
+  ① 用户在 UI 点按钮 / 快捷键（ui/app.slint 组装层）
         │  callback
         ▼
-  AppActions 回调 → tx.send(Msg)           [ui/app-actions.slint / callbacks_*.rs]
+  ② AppActions 回调 → tx.send(Msg)
+     （ui/app-actions.slint · callbacks_*.rs）
         │  mpsc
         ▼
-  consumer 锁内分批 drain（≤2048/批）      [src/consumer.rs · ui_update/drain.rs]
+  ③ consumer 锁内分批 drain（≤2048/批）
+     （src/consumer.rs · ui_update/drain.rs）
         │  pending.merge → DrainResult（只 build 变化区域）
         ▼  drop lock
-  invoke_from_event_loop                  [src/consumer.rs · 主线程]
-        │  闭包只读 clone 的参数，绝不碰 state
+  ④ invoke_from_event_loop（src/consumer.rs · 主线程）
+     （闭包只读 clone 的参数，绝不碰 state）
+        │
         ▼
-  Slint Model 更新 / render 差量同步       [src/ui_apply.rs · src/render.rs]
+  ⑤ Slint Model 更新 / render 差量同步
+     （src/ui_apply.rs · src/render.rs）
 
 反向：Docker 世界变化 → 同一条管道
-  Docker /events 事件流                    [守护进程]
+  Docker /events 事件流（守护进程）
         │
         ▼
-  event_watch（黑名单 + 400ms 合并）       [src/event_watch.rs]
+  event_watch：黑名单 + 400ms 合并（src/event_watch.rs）
         │  refresh()（in-flight 去重）
         ▼
-  bollard API 调用（with_timeout 10s）     [src/docker/*]
-        │  tx.send(Msg) ───────────────────┐
-        ▼                                 │
-  回到上面 consumer 的同一条 drain/invoke 管道 ┘
+  bollard API 调用（with_timeout 10s，src/docker/*）
+        │  tx.send(Msg)
+        ▼
+  回到 ③ 的同一条 drain / invoke 管道
         │
         ▼
-  列表 / 抽屉 / 底栏 / 日志行模型刷新       [src/ui_apply.rs]
+  列表 / 抽屉 / 底栏 / 日志行模型刷新（src/ui_apply.rs）
 
 旁路口：6s stats / 30s df / 首屏 / 主题监听 / 更新调度
         └─ 各自发 Msg → consumer 同一条管道（不做定时列表轮询）
 ```
 
-## 13. Docker 接入约定
+## 14. Docker 接入约定
 
-- 连接：`docker::connect()`（OnceLock 单例），只识别 `DOCKER_HOST` 中的 `unix://` 路径（tcp / ssh 不生效），默认 `/var/run/docker.sock`
-- 可重试调用（列表 / stats / inspect / 磁盘占用）统一走 `docker::with_timeout`（10s）；删除容器 `force=true`；错误统一转 `Result<T, String>` 上抛
-- CPU%：非流式 stats 自带 `precpu_stats`，本地无上一帧时兜底 → 首帧即真实值；`stats_prev` 随容器删除 `retain` 回收
-- 日志 `.follow(true).tail(200|0)` + `timestamps`（json-file）；每 1024 行或距首行 60ms 投一批
-- 日志结局：Eof / Cancelled / Idle（180s）/ Error；`probe_container` 判定 `Running` / `Stopped` / `Gone` / `Unreachable`，每条流独立存活标志
-- 清理 `cleanup(stopped, dangling, unused_net, unused_vol)` 与四复选框一一对应；卷 prune 不加 `all` 过滤器，保持 Docker 默认匿名卷口径
-- 卷 / 容器大小：bollard 0.21 未建模 `/system/df` 的 `Volumes` 键，由 `raw_http` 裸 HTTP + chunked 解码读取
+| 约定 | 实现 |
+|------|------|
+| 连接 | `docker::connect()`（OnceLock 单例），只识别 `DOCKER_HOST` 中的 `unix://` 路径（tcp / ssh 不生效），默认 `/var/run/docker.sock` |
+| 可重试调用 | 列表 / stats / inspect / 磁盘占用统一走 `docker::with_timeout`（10s）；删除容器 `force=true`；错误统一转 `Result<T, String>` 上抛 |
+| CPU% | 非流式 stats 自带 `precpu_stats`，本地无上一帧时兜底 → 首帧即真实值；`stats_prev` 随容器删除 `retain` 回收 |
+| 日志跟随 | `.follow(true)`，`tail(200)` 或 `tail(0)`；+ `timestamps`（json-file），每 1024 行或距首行 60ms 投一批 |
+| 日志结局 | Eof / Cancelled / Idle（180s）/ Error；`probe_container` 判定 `Running` / `Stopped` / `Gone` / `Unreachable`，每条流独立存活标志 |
+| 清理 | `cleanup(stopped, dangling, unused_net, unused_vol)` 与四复选框一一对应；卷 prune 不加 `all` 过滤器，保持 Docker 默认匿名卷口径 |
+| 卷 / 容器大小 | bollard 0.21 未建模 `/system/df` 的 `Volumes` 键，由 `raw_http` 裸 HTTP + chunked 解码读取 |
 
 ### bollard 0.21 易踩坑
 
@@ -260,3 +298,9 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 | `prune_volumes` | 参数是 `Option<impl Into<PruneVolumesOptions>>`，传 `build()` 值不传 builder |
 | `Network` 结构 / `docker.stats()` | 没有 `containers` 映射（关联容器数由容器列表反推）；stats 返回 Stream 不是 future |
 | `/system/df` 卷占用 | bollard 反序列化拿不到 `Volumes` 键，需裸 HTTP |
+
+---
+
+| ◀ 上一页 | 文档地图 | 下一页 ▶ |
+|----------|----------|----------|
+| [使用指南](Usage) | [首页](Home) | [常见问题](FAQ) |
