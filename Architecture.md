@@ -1,10 +1,19 @@
 # 架构设计
 
-Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架构**。
-本文描述当前代码状态（**v0.7.14**，2026-11-15），与仓库 `docs/architecture.md`、`docs/arch/threading.md` 保持一致；
-更细的线程 / 交互 / Docker / 更新清单分别见仓库 `docs/arch/` 下的主题文档。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)。
+> 本页与仓库 develop 分支同步，版本声明见 [首页](Home)。仓库：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)；Wiki 入口：[GitHub Wiki](https://github.com/pengtang1024/docker-panel/wiki) · [Gitee Wiki](https://gitee.com/pengtang1024/docker-panel/wikis)。
 
-列表即时性由 **Docker `/events` 事件订阅驱动**（`event_watch::spawn`），**没有定时兜底轮询**。
+Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架构**。列表即时性由 **Docker `/events` 事件订阅驱动**（`event_watch::spawn`），**没有定时兜底轮询**。本文描述代码现状；内部细节以下钻表里的权威源为准。
+
+### 下钻到权威源（in-tree 文档，两站 blob 直链）
+
+| 主题 | GitHub | Gitee |
+|------|--------|-------|
+| 架构总纲 / 模块地图 | [architecture.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) |
+| 线程 / 消息 / 回调 | [threading.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) |
+| Slint 交互 | [ui-interaction.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/ui-interaction.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/ui-interaction.md) |
+| 列表布局 / 列宽契约 | [list-layout.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/list-layout.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/list-layout.md) |
+| Docker / bollard 坑 | [docker-bollard.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/docker-bollard.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/docker-bollard.md) |
+| 更新清单与 CDN 分发 | [update-manifest.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/update-manifest.md) | [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/update-manifest.md) |
 
 ## 1. 技术栈（精确版本）
 
@@ -14,7 +23,7 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 | Slint | **1.18.1** | `backend-winit` + `renderer-software` + `software-renderer-systemfonts` + `compat-1-18` + `std`；strict 模式（无 compat-1-2）已验证编译通过 |
 | slint-build | **1.18.1** | build-dependency；`compile_with_config` + `with_bundled_translations("translations")` |
 | Slint Material Components | **1.1.0** | 项目内 `material-1.1.0/`（MIT）；只用到 ScrollView / ListView + MaterialPalette 色板，未使用 Modal / Dialog |
-| bollard | **0.21** | Docker Engine API 纯 async 客户端；版本特有类型坑见 `docs/arch/docker-bollard.md`（唯一权威源） |
+| bollard | **0.21** | Docker Engine API 纯 async 客户端；版本特有类型坑见 docker-bollard.md（唯一权威源） |
 | tokio | **1.x** | `rt-multi-thread` + `macros` + `time` + `sync` + `rt`（`default-features=false`）；必须多线程 runtime，spawn 前 `handle().clone()` |
 | futures / futures-util | **0.3** | futures-util 提供 `StreamExt`（`.next().await`），需显式引入 |
 | serde_json | **1.x** | bollard 内部序列化 / GitHub release JSON 解析 |
@@ -22,11 +31,11 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 | sha2 | **0.10** | 自动更新包 SHA-256 校验；HTTP 走系统 `curl`，**不引入 TLS crate** |
 | arboard | **3.x** | 剪贴板；Wayland 走 data-control 协议 |
 | 渲染 | — | 纯软件渲染器，无 Vulkan / GL / WGPU 依赖，deb 包不依赖 `libgl1` |
-| 构建优化 | — | `opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip |
+| 构建优化 | — | `opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip（二进制约 13MB） |
 
 ## 2. 线程模型（三线程，事件驱动）
 
-```
+```text
 主线程 (ui.run() 阻塞)          consumer 线程                  tokio runtime (多线程)
 ┌──────────────────────┐       ┌────────────────────────┐       ┌──────────────────────┐
 │ UI 回调（搜索/排序/    │       │ recv_timeout(≤100ms) 循环 │       │ docker /events 订阅   │
@@ -121,15 +130,11 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 | `UpdateProgress(i32, String)` | 下载 / 安装任务 | 弹窗进度条 + 状态文案（1% 节流） |
 | `UpdateDone(Result<String, String>, bool)` | 安装任务 | 结果文案 + 是否需要重启；成功标记 `update_restart_needed`、徽标转琥珀色 |
 
-所有 Docker 结果都走 `tx.send(Msg)`，不直接碰 Slint Model。
-
-**消息变体表来源**：容器 / 镜像 / 网络 / 卷四类列表的刷新来源是 `/events`、手动刷新（Ctrl+R / 刷新按钮 / 首屏加载）、操作完成（仅 prune 保留兜底）；不再有周期轮询来源。
+所有 Docker 结果都走 `tx.send(Msg)`，不直接碰 Slint Model。容器 / 镜像 / 网络 / 卷四类列表的刷新来源是 `/events`、手动刷新（Ctrl+R / 刷新按钮 / 首屏加载）、操作完成（仅 prune 保留兜底）；不再有周期轮询来源。
 
 ## 7. 自动更新：静态清单三级回退
 
-`update::spawn_scheduler` 启动 10s 后检查一次，之后每 6h 醒来判断是否满 24h。
-`spawn_check` / `spawn_install` 内系统 `curl`、`pkexec`、文件 IO 全部放 `tokio::task::spawn_blocking`；
-检查与安装共用 `update_busy` 互斥；进度按 1% 节流发 `Msg`。
+`update::spawn_scheduler` 启动 10s 后检查一次，之后每 6h 醒来判断是否满 24h。`spawn_check` / `spawn_install` 内系统 `curl`、`pkexec`、文件 IO 全部放 `tokio::task::spawn_blocking`；检查与安装共用 `update_busy` 互斥；进度按 1% 节流发 `Msg`。
 
 ### 三级回退链
 
@@ -150,10 +155,7 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 
 ### 安装方式判定
 
-`src/update/install.rs` 环境探测：dpkg 管理（`dpkg-query` 命中）走 `pkexec dpkg -i`；
-裸二进制安装目录可写走同目录临时文件 + `rename` 原子替换；
-开发构建 / 非 Linux / 无匹配资产 / 无 polkit 只提示并打开下载页，不做半途安装。
-设置页三个开关：启动时检查 / 自动下载并安装 / 安装后自动重启（默认开启，持久化到 `config.json`）。
+`src/update/install.rs` 环境探测：dpkg 管理（`dpkg-query` 命中）走 `pkexec dpkg -i`；裸二进制安装目录可写走同目录临时文件 + `rename` 原子替换；开发构建 / 非 Linux / 无匹配资产 / 无 polkit 只提示并打开下载页，不做半途安装。设置页三个开关：启动时检查 / 自动下载并安装 / 安装后自动重启（默认开启，持久化到 `config.json`）。
 
 ## 8. 日志架构
 
@@ -176,107 +178,67 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 ### 日志窗口与四态状态提示
 
 - 窗口 2000 行分块裁剪（保留 1000 行）；UI 行模型 `LogSyncPlan::Append` / `Reset` 对齐；「复制日志」复制窗口内容
-- 四态文案唯一定义处 `src/log_status.rs`（i18n key）：「日志流中断，正在重连…」/「日志流已恢复连接」/「日志流已停止」/「日志洪峰：已按比例抽样显示，省略 N 行」
+- 四态文案唯一定义处 `src/log_status.rs`（**4 条 i18n key**：重连中 / 已恢复 / 已停止 / 洪峰抽样）：「日志流中断，正在重连…」/「日志流已恢复连接」/「日志流已停止」/「日志洪峰：已按比例抽样显示，省略 N 行」
 - 日志流重连退避 1s→2s→4s→8s→10s，连续失败预算 `MAX_RETRY_ATTEMPTS = 8` 耗尽转 30s 低频保活；Idle（180s 无日志）走 KeepAlive 静默重连、不计失败预算；容器存活一律由 `probe_container` 判定
 - 分组合并日志：每个运行中成员一条流、多流共享取消信号与 `stream_epoch`、`follow_targets` 保存 `(id, 前缀)`、`LogStreamEnded` 只在全部流退出后清状态、`clear_log_buffer` 重建全部成员流；单流提示在多流时不发
 
-## 9. Slint UI 模块（41 个 .slint 文件）
+## 9. Slint UI 分层与依赖方向（摘要）
 
-`app.slint` 是唯一组装入口，子文件之间**不互相 import 组件**（保持无环 DAG），
-只允许 import 跨文件 global（`app-actions` / `update-state` / `ui-state` / `ledger-cols`）。
+`app.slint` 是唯一组装入口；41 个 `.slint` 文件按职责拆成「主题令牌 / 显示态 global / 组装层 / 视图区（台账、表格、抽屉、弹窗）/ 原子组件库」五层，依赖方向**自下而上**：下层只暴露 global 与 struct，上层实例化并注入 callback。子文件之间**不互相 import 组件**（保持无环 DAG），只 import 跨文件 global（`app-actions` / `update-state` / `ui-state` / `ledger-cols`）；delegate 只声明 `callback`，由组装层把 `AppActions` 注入。关键约束：列宽由父级统一计算后显式下发、行与分组带共用同一套列契约、TouchArea 声明在布局之前、排序基线自然升序。完整 41 文件清单、Slint 1.18 已验证限制与坑条见 [architecture.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
 
-```
-ui/
-├── app.slint                MainWindow：根级 FocusScope 快捷键 + 布局组装 + M3 色板接线 + xdg app_id
-├── overlays.slint           窗口级浮层：排序/卡片/分组菜单 + 拉取/清理/更新/设置弹窗 + TipLayer（最上层）
-├── app-actions.slint        AppActions global：UI → Rust 的唯一回调入口
-├── theme.slint              三态主题设计令牌（auto / light / dark，31 个颜色令牌）
-├── material-theme.slint     Theme.* → MaterialScheme（M3 色板映射，53 角色全覆盖）
-├── models.slint             行 / 详情 / 日志 / 概览带 struct
-├── ui-state.slint           显示态 global（连接/采样状态 + 计数 + 行模型 + 资源排序，Rust 单写入方）
-├── main-area.slint          主列表工作区：SubBar + BatchBar + ListArea（含 SortCodec）
-├── top-bar.slint            顶栏：连接状态 + 过期小圆点 + 搜索 + 主题/设置/刷新/清理/更新/拉取
-├── sub-bar.slint            筛选 chips + 排序 + 多选 + 四视图 tabs（仅容器视图）
-├── list-area.slint          列表宿主：容器台账 / 三个表格列表 / 空态 / 骨架屏
-├── ledger.slint             台账：列宽统一计算 + 表头（可点排序）+ 虚拟化混合行
-├── ledger-row.slint         30px 容器行 delegate
-├── ledger-tree-row.slint    28px 项目带 / 服务带 delegate（通栏，与行共用列结构）
-├── ledger-band.slint        概览带：4 计数 + CPU TOP4
-├── ledger-cols.slint        台账列宽契约 global
-├── {image,network,volume}-list.slint   三个资源表格列表（inherits TableShell）
-├── components-list.slint    表格共用：ListCols 列宽契约 + ListHeadCell + TableShell
-├── skel.slint               骨架屏
-├── foot-bar.slint           底栏 9 项概览（含镜像大小）
-├── batch-bar.slint          批量操作浮动栏
-├── drawer.slint             右侧抽屉：详情 / 日志 / 环境（log_only 模式承载分组合并日志）
-├── drawer-detail-row.slint  详情 / 环境行
-├── drawer-log-row.slint     日志行 delegate（固定 20px）
-├── dialogs.slint            PullDialog + CleanupDialog（继承 DialogShell）
-├── update-dialog.slint      自动更新弹窗：版本对比 / 说明 / 进度 / 开关 / 重启
-├── update-state.slint       自动更新 UI 状态 global
-├── settings-dialog.slint    设置弹窗：外观三选 + 自动更新三开关
-├── menu-layers.slint        浮动菜单层
-├── components-dialog.slint  DialogShell 基类（手搓 inherits Rectangle）
-└── components-*.slint       原子组件库（9 个）：interact / nav / form / chip / align /
-                             state / empty / feedback / dialog
-```
+## 10. Rust 模块分层与依赖方向（摘要）
 
-关键 UI 约束：
+`src/` 按「入口（main / cli / single_instance）→ 状态（ui_state 子模块 / models）→ 消息管道（consumer / ui_update / ui_apply / render）→ 领域（docker / follow_runtime / update / ui_rows / callbacks）」四层组织，依赖方向**单向向下**：领域层产出 `Msg`，管道层聚合 / 应用，入口层组装线程与 Slint。所有文件正文（去头部与注释）≤ 300 行，超限按职责拆分；锁内绝不 await / `invoke_from_event_loop` / 长迭代，`PoisonError` 不静默吞，所有 spawn 走 `state.rt`（锁内 clone handle → drop → spawn）。逐文件职责表见 [architecture.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
 
-- **列宽由父级统一计算后显式下发**：`LedgerArea` / 各表格列表算好弹性列宽，表头与行共用同一组值；否则长文本撑宽列、CPU / 内存列起点逐行漂移
-- **台账行与分组带镜像同一套列结构**：共用 `LedgerCols` 和同一组 `name_w` / `image_w` / `show_disk` / `show_ports`
-- **TouchArea 声明在布局之前**：Slint 按声明顺序命中，后声明的兄弟先拿事件
-- **delegate 不 import AppActions**：只声明 `callback`，由组装层注入实现
-- **排序基线一律自然升序**，`sort_desc` 只负责反向；排序键与列显示值同源（磁盘列用 `size_rw`）；分组带资源汇总 = 成员之和（CPU / 内存只算运行中、磁盘算全部），微条用 docker stats 绝对口径，父子可加
-- M3 色板经组件属性中转赋值（`<=>` 绑定不会被赋值打断）；主题切换实时跟随
+## 11. 设计取舍（为什么这样设计）
 
-### Slint 1.18 已验证限制（摘要）
+- **Receiver 独占不进 Mutex**：`rx.recv_timeout()` 在锁外阻塞，永远不占用 `Mutex<AppState>`，因此主线程 UI 回调随时能拿到 state 锁——这是整个三线程模型**不死锁的唯一保证**（threading.md:186）。把 Receiver 放进 Mutex 会在 consumer 等消息时把 UI 线程全卡住。
+- **两阶段铁律**：锁内只做分片 drain（≤2048）+ 构建变化区域，drop lock 后锁外 `invoke_from_event_loop`，闭包只读闭包外 clone 的参数、绝不碰 state。否则 `invoke` 回调再取 state 锁会与 consumer 持锁形成嵌套死锁，或把慢操作留在临界区拖垮响应。
+- **禁止定时兜底轮询**：3s 轮询每分钟白烧 dockerd ≈3.3s CPU，且只会把「`/events` 漏刷 / 过滤写错 / 代理不支持长连接」这些真 bug 藏成「最多慢 N 秒」。现在断流 `eprintln!("[events] stream error")` 直接现形、空闲零请求（threading.md:104-105；见 AGENTS #32 / #34），逼着修根因而不是加缓冲。
+- **动作过滤用黑名单而非白名单**：只忽略 `health_status` / `exec_*` / `attach` / `detach`，未知动作宁可多刷一次也不漏刷。白名单一旦漏列新动作就会静默丢事件，黑名单的失败方向是「多一次无害刷新」。
+- **日志行模型只追加不重建**：能 Append 就只 `extend`，可见行不重排 → 不卡；只有窗口裁剪过前段才 Reset 整表替换。裁剪分块（2000 → 保留 1000）而不是逐行丢最旧行，避免 ListView 每次把可见行标脏重排（旧卡顿主因）。
+- **微条用 docker stats 绝对口径**：CPU = 相对单核百分比 / 100、内存 = 用量 / 上限。若用「视图内最大值归一」，分组带（成员之和）与容器行（个体）量纲不同，父子关系失真、成员条还被压掉一半分辨率；最小可见补偿 `MIN_BAR_RATIO = 0.02` 只在成员层做，保证组条 = 成员条之和。
+- **自动更新清单只当版本号广播**：资产 URL 由版本号派生、完整性只认 Release 的 `checksums.txt`、清单与校验文件冲突 fail closed。CDN 上的清单不可信，绝不能让它绕过 Release 的校验文件指定下载地址（update-manifest.md）。
+- **单文件 ≤ 300 行按职责拆分、Slint 子文件不互相 import**：Rust 侧避免巨型文件承担多职责；Slint 跨文件 global 可见性有兼容坑，子文件互相 import 会形成环并触发 delegate 拿不到 `AppActions` 的问题，改由组装层注入 callback。
 
-| 限制 | 应对 |
-|------|------|
-| TabWidget 无 `current-tab` / ListView delegate 无内置点击 | 自绘 TabBar / 条件渲染；delegate 声明 `callback` 由组装层注入（不 import AppActions） |
-| `software-renderer-systemfonts` 不打包字体 | 依赖系统 CJK 字体（Noto CJK / 文泉驿） |
-| `invoke_from_event_loop` 闭包不能碰 state | 只读闭包外 clone 的参数 |
-| 无焦点元素时不派发按键 / 条件渲染移除焦点元素后焦点悬空 | 根级 FocusScope + 启动焦点引导（300ms boot_tick）；关闭弹层主动 `focus()` 归还 |
-| `select_bundled_translation` 必须在首个组件创建后调用 | 放在 `MainWindow::new()` 之后 |
-| 禁止 `!expr` 前缀否定 / 1.18 编译期检测布局循环与两向绑定循环 | 写 `x == false`；父容器给硬高度、检查 `<=>` 链路 |
-| FocusScope 聚焦方法名是 `focus()` / DialogShell 必须 `inherits Rectangle` | 没有 `force-focus`；未继承 Material Modal |
+## 12. 数据流（双向，fenced text）
 
-## 10. Rust 模块地图
+```text
+正向：用户点按钮 → 结果落到 Slint Model
+  用户在 UI 点按钮 / 快捷键               [ui/app.slint · 组装层]
+        │  callback
+        ▼
+  AppActions 回调 → tx.send(Msg)           [ui/app-actions.slint / callbacks_*.rs]
+        │  mpsc
+        ▼
+  consumer 锁内分批 drain（≤2048/批）      [src/consumer.rs · ui_update/drain.rs]
+        │  pending.merge → DrainResult（只 build 变化区域）
+        ▼  drop lock
+  invoke_from_event_loop                  [src/consumer.rs · 主线程]
+        │  闭包只读 clone 的参数，绝不碰 state
+        ▼
+  Slint Model 更新 / render 差量同步       [src/ui_apply.rs · src/render.rs]
 
-```
-src/
-├── main.rs                 组装：CLI 参数 → 单实例锁 → i18n → AppState → MainWindow → ui.run()
-├── cli.rs                   --version / -V / --help 纯函数解析（拿锁前处理）
-├── single_instance.rs       单实例锁：Unix socket 互斥 + raise IPC + 陈旧锁自愈 + Drop 释放
-├── slint_gen.rs             include_modules!() 唯一展开点
-├── i18n.rs / config.rs / theme.rs   locale / 配置持久化 / 系统主题检测
-├── consumer.rs              consumer 线程（分批 drain + 节流；consumer/throttle.rs 窗口判定）
-├── event_watch.rs           Docker /events 订阅：黑名单过滤 + 400ms 合并 + 断流退避重连 + 连通跃迁补刷
-├── bootstrap.rs             6s stats / 30s /system/df / 首屏加载 / /version 查询 / 主题监听
-├── stale.rs                 StaleTracker：连续 N 轮无样本 → 边沿触发
-├── models.rs (+models/update.rs)   Msg / ContainerInfo / ResourceSort / UpdateInfo 等纯数据
-├── batch.rs                 容器多选状态
-├── ui_state.rs (+log/update/follow_state/log_sync/config_io/refresh/rows_epoch)  AppState 按职责拆分
-├── follow_runtime.rs        日志流运行时：建流 / 退避重连 / 探针判定 / 保活降级
-├── log_status.rs            日志流四态提示文案唯一定义处
-├── render.rs                CachedModel 差量同步 + 日志行 Append/Reset
-├── ui_update.rs (+drain/df/log/update.rs)  DrainResult 位掩码 + 声明宏 + Msg 聚合
-├── ui_apply.rs              抽屉 / 列表灌入 + clear_log_panel / clear_log_status / status_toast
-├── detail_fmt/              抽屉格式化：container / image / netvol
-├── ui_rows/                 行构建：containers / ledger / compose_tree / group_totals / images / netvol / sort
-├── callbacks{,_container,_drawer,_image,_netvol,_compose,_sort,_update,_settings}.rs
-├── update/                  mod（调度+编排）/discover（三级回退）/manifest（清单纯逻辑）/
-│                            github（curl 兜底）/version（纯逻辑）/markdown（说明清洗）/install（探测+安装）
-└── docker/                  mod（connect OnceLock 单例 + with_timeout 10s）/containers/images/
-                             logs/log_batch/log_ts/log_types/stats/netvol/raw_http/
-                             image_details/container_detail/system
+反向：Docker 世界变化 → 同一条管道
+  Docker /events 事件流                    [守护进程]
+        │
+        ▼
+  event_watch（黑名单 + 400ms 合并）       [src/event_watch.rs]
+        │  refresh()（in-flight 去重）
+        ▼
+  bollard API 调用（with_timeout 10s）     [src/docker/*]
+        │  tx.send(Msg) ───────────────────┐
+        ▼                                 │
+  回到上面 consumer 的同一条 drain/invoke 管道 ┘
+        │
+        ▼
+  列表 / 抽屉 / 底栏 / 日志行模型刷新       [src/ui_apply.rs]
+
+旁路口：6s stats / 30s df / 首屏 / 主题监听 / 更新调度
+        └─ 各自发 Msg → consumer 同一条管道（不做定时列表轮询）
 ```
 
-所有文件正文（去头部与注释）≤ 300 行，超限按职责拆分。
-锁纪律：锁内绝不 await / `invoke_from_event_loop` / 长迭代；`PoisonError` 不静默吞；所有 spawn 走 `state.rt`（锁内 clone handle → drop → spawn）。
-
-## 11. Docker 接入约定
+## 13. Docker 接入约定
 
 - 连接：`docker::connect()`（OnceLock 单例），只识别 `DOCKER_HOST` 中的 `unix://` 路径（tcp / ssh 不生效），默认 `/var/run/docker.sock`
 - 可重试调用（列表 / stats / inspect / 磁盘占用）统一走 `docker::with_timeout`（10s）；删除容器 `force=true`；错误统一转 `Result<T, String>` 上抛
