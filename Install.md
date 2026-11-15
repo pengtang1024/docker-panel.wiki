@@ -12,7 +12,7 @@ systemctl status docker # Linux 上确认服务 active
 ```
 
 默认通过本机 unix socket `/var/run/docker.sock` 连接；`DOCKER_HOST=unix://...`
-可指定其它本机 socket 路径（当前只识别 `unix://`，不读取 tcp / ssh 远程地址），见 [[FAQ|常见问题]]。
+可指定其它本机 socket 路径（当前只识别 `unix://`，不读取 tcp / ssh 远程地址），见 [常见问题](FAQ)。
 
 ## 2. 安装 deb 包（Debian / Ubuntu）
 
@@ -136,4 +136,4 @@ Docker Panel 不常驻后台、不注册系统服务，卸载后只剩一个界�
 
 同一用户只允许一个 GUI 实例：再次启动会提示已有实例运行并以非 0 退出，
 同时向已有实例发一次前置请求。窗口前置只是**尽力而为**，GNOME Wayland 下窗口通常不会自动到前台，
-需从面板坞 / 任务栏切换。详见 [[FAQ|常见问题]]。
+需从面板坞 / 任务栏切换。详见 [常见问题](FAQ)。

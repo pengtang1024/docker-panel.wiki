@@ -222,7 +222,7 @@ Esc 也会退出多选并清空选择。当前只有**容器**视图支持多选
 
 **工程实现速览**：AppState 按职责拆成 `LogState` / `UpdateState` / `follow_state` / `log_sync` / `config_io`；
 `DrainResult` 用 `UiFlag` 位掩码 + 声明宏单一声明源；`ResourceSort` 三视图排序打包成 int 由 `SortCodec` 解包；
-Docker 客户端 `OnceLock` 单例共享连接池。详见 [[Architecture|架构设计]]。
+Docker 客户端 `OnceLock` 单例共享连接池。详见 [架构设计](Architecture)。
 
 ## 11. 自动更新
 
