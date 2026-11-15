@@ -5,7 +5,7 @@ Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依�
 
 - 仓库地址：[GitHub](https://github.com/pengtang1024/docker-panel) · [Gitee](https://gitee.com/pengtang1024/docker-panel)
 - 许可证：自有代码 MIT（Slint 采用 Royalty-free 2.0 许可分支）
-- 当前版本：**v0.7.13**（2026-11-15 发布）
+- 当前版本：**v0.7.14**（2026-11-15 发布）
 
 ## 界面预览
 
@@ -141,6 +141,7 @@ Rust 单二进制、Slint 原生 GUI、**纯软件渲染器**——零 GPU 依�
 | 0.7.11 | **单实例保障**（Unix socket 互斥 + raise IPC + 陈旧锁自愈） |
 | 0.7.12 | **数据过期可见化**；`DrainResult` 位掩码 + 声明宏单一声明源；dockerd 后起 / 重启后列表自愈（连接建立即补一次全量刷新）；网络 / 卷失败不再静默 |
 | 0.7.13 | **更新发现改静态清单三级回退**（清单只广播版本号、完整性只认 `checksums.txt`、冲突 fail closed）；修打开详情抽屉后磁盘列整列消失 |
+| 0.7.14 | jsDelivr 第二级备源真正可用（发布流水线把 `version.json` 提交到 `master`）；文档与注释统一「事件驱动刷新」口径；README 平台范围收敛为 Linux；Wiki 同步规范扩为 GitHub + Gitee 双站点镜像 |
 
 ## 从 v0.1.x 回归 / 移除的功能
 
