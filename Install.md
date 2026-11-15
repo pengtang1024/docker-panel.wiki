@@ -64,7 +64,7 @@ sudo dpkg -i docker-panel_<版本>_amd64.deb
 | `checksums.txt` | SHA-256 校验清单 |
 | `LICENSING.md` / `THIRD-PARTY-NOTICES.md` | 许可与第三方通知 |
 
-**Gitee Release 与 GitHub Release 资产名一致**（23 个版本已镜像），下载慢时可换站点（见 [常见问题](FAQ)）。
+**两个平台的 Release 资产名、校验和完全一致**（23 个版本在 GitHub 与 Gitee 上都是正式发布），下载慢时可换站点（见 [常见问题](FAQ)）。
 
 ### 验证下载完整性（务必做）
 
@@ -128,7 +128,7 @@ cargo build --release --locked     # 发布构建（体积最小化 profile）
 ./target/release/docker-panel      # 启动
 ```
 
-Gitee 镜像：`git clone https://gitee.com/pengtang1024/docker-panel.git`。
+Gitee 站点：`git clone https://gitee.com/pengtang1024/docker-panel.git`。
 
 发布 profile 已开启 `opt-level="z"` + LTO + `codegen-units=1` + `panic="abort"` + strip，当前二进制约 **13MB**。
 

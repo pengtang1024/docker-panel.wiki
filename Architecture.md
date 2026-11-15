@@ -30,7 +30,7 @@ Docker Panel 采用 **Slint 原生 GUI + 纯软件渲染器 + 三线程消息架
 
 ## 1. 权威源索引（in-tree 文档）
 
-| 主题 | 权威源（GitHub） | 镜像（Gitee） |
+| 主题 | GitHub | Gitee（并列发布） |
 |------|------------------|----------------|
 | 架构总纲 / 模块地图 | [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) |
 | 线程 / 消息 / 回调 | [线程模型](https://github.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) | [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/arch/threading.md) |
@@ -214,11 +214,11 @@ AppState 拆成一组子模块，避免单文件超 300 行：
 
 ## 10. Slint UI 分层与依赖方向（摘要）
 
-`app.slint` 是唯一组装入口；41 个 `.slint` 文件按职责拆成「主题令牌 / 显示态 global / 组装层 / 视图区（台账、表格、抽屉、弹窗）/ 原子组件库」五层，依赖方向**自下而上**：下层只暴露 global 与 struct，上层实例化并注入 callback。子文件之间**不互相 import 组件**（保持无环 DAG），只 import 跨文件 global（`app-actions` / `update-state` / `ui-state` / `ledger-cols`）；delegate 只声明 `callback`，由组装层把 `AppActions` 注入。关键约束：列宽由父级统一计算后显式下发、行与分组带共用同一套列契约、TouchArea 声明在布局之前、排序基线自然升序。完整 41 文件清单、Slint 1.18 已验证限制与坑条见 [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [Gitee 镜像](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
+`app.slint` 是唯一组装入口；41 个 `.slint` 文件按职责拆成「主题令牌 / 显示态 global / 组装层 / 视图区（台账、表格、抽屉、弹窗）/ 原子组件库」五层，依赖方向**自下而上**：下层只暴露 global 与 struct，上层实例化并注入 callback。子文件之间**不互相 import 组件**（保持无环 DAG），只 import 跨文件 global（`app-actions` / `update-state` / `ui-state` / `ledger-cols`）；delegate 只声明 `callback`，由组装层把 `AppActions` 注入。关键约束：列宽由父级统一计算后显式下发、行与分组带共用同一套列契约、TouchArea 声明在布局之前、排序基线自然升序。完整 41 文件清单、Slint 1.18 已验证限制与坑条见 [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
 
 ## 11. Rust 模块分层与依赖方向（摘要）
 
-`src/` 按「入口（main / cli / single_instance）→ 状态（ui_state 子模块 / models）→ 消息管道（consumer / ui_update / ui_apply / render）→ 领域（docker / follow_runtime / update / ui_rows / callbacks）」四层组织，依赖方向**单向向下**：领域层产出 `Msg`，管道层聚合 / 应用，入口层组装线程与 Slint。所有文件正文（去头部与注释）≤ 300 行，超限按职责拆分；锁内绝不 await / `invoke_from_event_loop` / 长迭代，`PoisonError` 不静默吞，所有 spawn 走 `state.rt`（锁内 clone handle → drop → spawn）。逐文件职责表见 [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [Gitee 镜像](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
+`src/` 按「入口（main / cli / single_instance）→ 状态（ui_state 子模块 / models）→ 消息管道（consumer / ui_update / ui_apply / render）→ 领域（docker / follow_runtime / update / ui_rows / callbacks）」四层组织，依赖方向**单向向下**：领域层产出 `Msg`，管道层聚合 / 应用，入口层组装线程与 Slint。所有文件正文（去头部与注释）≤ 300 行，超限按职责拆分；锁内绝不 await / `invoke_from_event_loop` / 长迭代，`PoisonError` 不静默吞，所有 spawn 走 `state.rt`（锁内 clone handle → drop → spawn）。逐文件职责表见 [architecture.md](https://github.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md) / [Gitee](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/architecture.md)。
 
 ## 12. 设计取舍（为什么这样设计）
 
