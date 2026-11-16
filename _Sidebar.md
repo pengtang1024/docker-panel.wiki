@@ -25,4 +25,4 @@
 - 路线图：[roadmap（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/roadmap.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/roadmap.md)
 - 翻译：[translations（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) · [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/translations.md)
 
-当前版本 **v0.7.14**（2026-11-15）。
+当前版本 **v0.7.17**（2026-11-16）。

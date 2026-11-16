@@ -4,7 +4,7 @@
 
 **前置知识**：一台能跑 Docker 的 Linux（官方只验证 Debian / Ubuntu amd64）｜**相关页面**：[首页](Home)｜[使用指南](Usage)｜[常见问题](FAQ)
 
-**仓库**：[GitHub](https://github.com/pengtang1024/docker-panel)｜[Gitee](https://gitee.com/pengtang1024/docker-panel)　**Wiki**：[GitHub Wiki](https://github.com/pengtang1024/docker-panel/wiki)｜[Gitee Wiki](https://gitee.com/pengtang1024/docker-panel/wikis)　**版本**：v0.7.14，与 `develop` 分支同步
+**仓库**：[GitHub](https://github.com/pengtang1024/docker-panel)｜[Gitee](https://gitee.com/pengtang1024/docker-panel)　**Wiki**：[GitHub Wiki](https://github.com/pengtang1024/docker-panel/wiki)｜[Gitee Wiki](https://gitee.com/pengtang1024/docker-panel/wikis)　**版本**：v0.7.17，与 `develop` 分支同步
 
 | # | 章节 | 什么时候读 |
 |:--:|------|------------|
@@ -47,14 +47,14 @@ sudo dpkg -i docker-panel_<版本>_amd64.deb
 安装后应用菜单里会出现 **Docker Panel**，点击启动。
 
 > [!NOTE]
-> `<版本>` 请替换成实际版本号（如 `0.7.14`）。**0.4.3 之前的版本（含 0.4.2 及更早）因第三方许可文件与 Slint 署名缺失，Release 与 tag 已全部下架，不再提供下载**；历史变更记录仍保留在 CHANGELOG 中。
+> `<版本>` 请替换成实际版本号（如 `0.7.17`）。**0.4.3 之前的版本（含 0.4.2 及更早）因第三方许可文件与 Slint 署名缺失，Release 与 tag 已全部下架，不再提供下载**；历史变更记录仍保留在 CHANGELOG 中。
 
 > [!TIP]
 > 用的是 Slint 纯软件渲染器，所以**不用装 GPU 驱动**：deb 包不需要 `libgl1`、Vulkan 或 OpenGL，运行时只读取系统字体（fontconfig）。
 
 ### Release 资产清单
 
-**每个 Release 的资产名格式固定**（0.7.14 实测，两站一致）：
+**每个 Release 的资产名格式固定**（0.7.17 实测，两站一致）：
 
 | 资产 | 说明 |
 |------|------|
@@ -66,7 +66,7 @@ sudo dpkg -i docker-panel_<版本>_amd64.deb
 
 **两个平台的 Release 资产名、校验和完全一致**（每个版本都在两侧发布），下载慢时可换站点（见 [常见问题](FAQ)）。
 
-> **历史版本（0.4.3 – 0.7.14）目前只在 Gitee 侧可取**：GitHub 侧这些 Release 与 tag 因 immutable releases 的 tag 记录限制正在恢复中，恢复前请用 [Gitee Releases](https://gitee.com/pengtang1024/docker-panel/releases)，资产名与 `checksums.txt` 与 GitHub 一致。0.7.15 起 GitHub 侧正常。
+> **历史版本（0.4.3 – 0.7.14）目前只在 Gitee 侧可取**：GitHub 侧这些 Release 与 tag 因 immutable releases 的 tag 记录限制已不可重建，恢复前请用 [Gitee Releases](https://gitee.com/pengtang1024/docker-panel/releases)，资产名与 `checksums.txt` 与 GitHub 一致。0.7.15 与 0.7.17 起 GitHub 侧正常（0.7.16 只有 tag、没有 Release，请直接用 0.7.17）。
 
 ### 验证下载完整性（务必做）
 
@@ -76,11 +76,11 @@ sudo dpkg -i docker-panel_<版本>_amd64.deb
 sha256sum -c checksums.txt
 ```
 
-`checksums.txt` 每行格式为 `<64 位 hex>  <文件名>`（两个空格分隔），0.7.14 实际含两条：
+`checksums.txt` 每行格式为 `<64 位 hex>  <文件名>`（两个空格分隔），0.7.17 实际含两条：
 
 ```text
-6d505826459a45e32395915126f4fd99d14c67e0f99af983e49eb87a9c8002b5  docker-panel_0.7.14_amd64.deb
-a734c36c565be6dcf6a2da79dec2acd7a047a5c2ef11e2afc2118c56dac03584  docker-panel
+c4c02a33d23ed29a5f39603174071607a32ef017f1bd41c642fe91bfd6c10a14  docker-panel_0.7.17_amd64.deb
+239ba08eb121a8f036a8cbf824a699d9bb6c11865682b406e2a30320dd3c717e  docker-panel
 ```
 
 两条都回 `OK` 再安装；只下载了 deb 时可单独核对 deb 那一行（`sha256sum docker-panel_<版本>_amd64.deb` 与该行比对）。

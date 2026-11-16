@@ -4,7 +4,7 @@
 
 **前置知识**：已装好且顶栏显示「● 已连接」（见 [安装与构建](Install)）｜**相关页面**：[首页](Home)｜[架构设计](Architecture)｜[常见问题](FAQ)
 
-**仓库**：[GitHub](https://github.com/pengtang1024/docker-panel)｜[Gitee](https://gitee.com/pengtang1024/docker-panel)　**版本**：v0.7.14，与 `develop` 分支同步
+**仓库**：[GitHub](https://github.com/pengtang1024/docker-panel)｜[Gitee](https://gitee.com/pengtang1024/docker-panel)　**版本**：v0.7.17，与 `develop` 分支同步
 
 > [!CAUTION]
 > **删除无二次确认、立即执行且不可恢复**：删除容器带 `force=true`，镜像删除同样立即生效，批量删除前请确认选择范围。清理弹窗会先显示可清理数量再执行；网络 / 卷当前没有行内删除入口，请用清理弹窗或 Docker CLI 删除。
