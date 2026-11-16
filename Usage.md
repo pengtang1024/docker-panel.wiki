@@ -229,7 +229,7 @@ Esc 也会退出多选并清空选择。
 | 项 | 行为 |
 |----|------|
 | 设置页 | 顶栏齿轮图标 → 外观三选（跟随系统 / 浅色 / 深色）+ 自动更新三个开关 |
-| 自动更新三开关 | 启动时检查 / 自动下载并安装 / 安装后自动重启（默认均开启，与更新弹窗同源） |
+| 自动更新三开关 | 启动时检查 / 自动下载并安装 / 安装后自动重启（默认均开启，配置项见 [配置手册](https://github.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md)） |
 | 主题 | 顶栏按钮循环切换 跟随系统 → 浅色 → 深色；Material 3 滚动条也跟随应用主题 |
 | 语言 | 跟随系统 locale 自动选择中文或英文（zh* → zh_CN），启动时确定，无手动切换；**翻译贡献见主仓 [docs/translations.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/translations.md) / [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/translations.md)** |
 | 配置持久化 | 界面状态写到 `$XDG_CONFIG_HOME/docker-panel/config.json`（尊重 `XDG_CONFIG_HOME`，窗口关闭时落盘）。**15 个字段全表、默认值、取值范围、示例 JSON、删除即重置**见主仓 [docs/configuration.md（GitHub）](https://github.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md) / [（Gitee）](https://gitee.com/pengtang1024/docker-panel/blob/develop/docs/configuration.md)。此处不重复字段表，避免与主仓双源漂移 |
@@ -261,7 +261,7 @@ Esc 也会退出多选并清空选择。
 3. 清单**只当版本号广播**：资产 URL 由版本号派生；下载完成后核对 Release `checksums.txt` 的 SHA-256，清单与 `checksums.txt` 冲突即 **fail closed 拒绝安装**。
 4. 安装方式判定：deb 安装（`dpkg-query` 命中 docker-panel）走 `pkexec dpkg -i`，需要桌面 polkit 授权；裸二进制安装走同目录临时文件 + `rename` 原子替换。
 5. 安装成功后顶栏徽标变琥珀色表示等待重启；开启「安装后自动重启」时先 3s 倒计时提示，随后自动重启到新版本（整个过程约 5 秒）。
-6. 设置页 / 更新弹窗可逐项关闭三个开关；可在设置页关闭启动时检查。
+6. 设置页（顶栏齿轮）可逐项关闭三个开关；可在设置页关闭启动时检查。
 
 开发构建 / 非 Linux / 无匹配资产 / 安装目录不可写时，弹窗只显示原因和「打开下载页」，不会半途安装。
 
