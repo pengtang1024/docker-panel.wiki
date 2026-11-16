@@ -64,7 +64,9 @@ sudo dpkg -i docker-panel_<版本>_amd64.deb
 | `checksums.txt` | SHA-256 校验清单 |
 | `LICENSING.md` / `THIRD-PARTY-NOTICES.md` | 许可与第三方通知 |
 
-**两个平台的 Release 资产名、校验和完全一致**（23 个版本在 GitHub 与 Gitee 上都是正式发布），下载慢时可换站点（见 [常见问题](FAQ)）。
+**两个平台的 Release 资产名、校验和完全一致**（每个版本都在两侧发布），下载慢时可换站点（见 [常见问题](FAQ)）。
+
+> **历史版本（0.4.3 – 0.7.14）目前只在 Gitee 侧可取**：GitHub 侧这些 Release 与 tag 因 immutable releases 的 tag 记录限制正在恢复中，恢复前请用 [Gitee Releases](https://gitee.com/pengtang1024/docker-panel/releases)，资产名与 `checksums.txt` 与 GitHub 一致。0.7.15 起 GitHub 侧正常。
 
 ### 验证下载完整性（务必做）
 
